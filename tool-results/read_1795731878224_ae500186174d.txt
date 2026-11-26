@@ -1,0 +1,1921 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+     4→import { Button } from '@/components/ui/button';
+     5→import { Badge } from '@/components/ui/badge';
+     6→import { Input } from '@/components/ui/input';
+     7→import { Textarea } from '@/components/ui/textarea';
+     8→import {
+     9→  Dialog,
+    10→  DialogContent,
+    11→  DialogHeader,
+    12→  DialogTitle,
+    13→  DialogFooter,
+    14→} from '@/components/ui/dialog';
+    15→import {
+    16→  Select,
+    17→  SelectContent,
+    18→  SelectItem,
+    19→  SelectTrigger,
+    20→  SelectValue,
+    21→} from '@/components/ui/select';
+    22→import { cn } from '@/lib/utils';
+    23→import { useAppStore } from '@/lib/store';
+    24→import type { Message } from '@/lib/types';
+    25→import { t } from '@/lib/i18n';
+    26→import { toast } from 'sonner';
+    27→import CallOverlay, {
+    28→  formatCallDuration,
+    29→  useCallStore,
+    30→} from './call-overlay';
+    31→import {
+    32→  MessageSquare,
+    33→  Send,
+    34→  Star,
+    35→  Archive,
+    36→  Trash2,
+    37→  Reply,
+    38→  Forward,
+    39→  Paperclip,
+    40→  Search,
+    41→  Plus,
+    42→  Mail,
+    43→  Clock,
+    44→  Phone,
+    45→  Video,
+    46→  X,
+    47→  Inbox,
+    48→  Loader2,
+    49→} from 'lucide-react';
+    50→
+    51→/* ------------------------------------------------------------------ */
+    52→/*  Helpers                                                            */
+    53→/* ------------------------------------------------------------------ */
+    54→
+    55→const ROLE_CONFIG: Record<
+    56→  Message['senderRole'],
+    57→  { label: string; color: string; bgColor: string; gradient: string }
+    58→> = {
+    59→  admin: {
+    60→    label: 'مدير',
+    61→    color: 'text-[#D4A574]',
+    62→    bgColor: 'bg-[#D4A574]/10',
+    63→    gradient: 'linear-gradient(135deg, #D4A574, #B07D4F)',
+    64→  },
+    65→  teacher: {
+    66→    label: 'معلم',
+    67→    color: 'text-emerald-400',
+    68→    bgColor: 'bg-emerald-400/10',
+    69→    gradient: 'linear-gradient(135deg, #34d399, #059669)',
+    70→  },
+    71→  parent: {
+    72→    label: 'ولي أمر',
+    73→    color: 'text-sky-400',
+    74→    bgColor: 'bg-sky-400/10',
+    75→    gradient: 'linear-gradient(135deg, #38bdf8, #0284c7)',
+    76→  },
+    77→  student: {
+    78→    label: 'طالب',
+    79→    color: 'text-violet-400',
+    80→    bgColor: 'bg-violet-400/10',
+    81→    gradient: 'linear-gradient(135deg, #a78bfa, #7c3aed)',
+    82→  },
+    83→};
+    84→
+    85→const PRIORITY_CONFIG: Record<
+    86→  Message['priority'],
+    87→  { label: string; color: string; bgColor: string; dotColor: string }
+    88→> = {
+    89→  urgent: {
+    90→    label: 'عاجل',
+    91→    color: 'text-rose-400',
+    92→    bgColor: 'bg-rose-400/10',
+    93→    dotColor: 'bg-rose-500',
+    94→  },
+    95→  high: {
+    96→    label: 'مهم',
+    97→    color: 'text-amber-400',
+    98→    bgColor: 'bg-amber-400/10',
+    99→    dotColor: 'bg-amber-500',
+   100→  },
+   101→  normal: {
+   102→    label: 'عادي',
+   103→    color: 'text-sky-400',
+   104→    bgColor: 'bg-sky-400/10',
+   105→    dotColor: 'bg-sky-500',
+   106→  },
+   107→  low: {
+   108→    label: 'منخفض',
+   109→    color: 'text-slate-400',
+   110→    bgColor: 'bg-slate-400/10',
+   111→    dotColor: 'bg-slate-500',
+   112→  },
+   113→};
+   114→
+   115→type FilterTab = 'all' | 'unread' | 'starred' | 'sent' | 'archived';
+   116→
+   117→const FILTER_TABS: { value: FilterTab; label: string }[] = [
+   118→  { value: 'all', label: 'الكل' },
+   119→  { value: 'unread', label: 'غير مقروءة' },
+   120→  { value: 'starred', label: 'النجوم' },
+   121→  { value: 'sent', label: 'المرسلة' },
+   122→  { value: 'archived', label: 'الأرشيف' },
+   123→];
+   124→
+   125→/** Simple relative-time formatter for Arabic */
+   126→function relativeTime(dateStr: string): string {
+   127→  const now = Date.now();
+   128→  const then = new Date(dateStr).getTime();
+   129→  const diffMs = now - then;
+   130→  const seconds = Math.floor(diffMs / 1000);
+   131→  const minutes = Math.floor(seconds / 60);
+   132→  const hours = Math.floor(minutes / 60);
+   133→  const days = Math.floor(hours / 24);
+   134→
+   135→  if (seconds < 60) return 'الآن';
+   136→  if (minutes < 60) return `منذ ${minutes} دقيقة`;
+   137→  if (hours < 24) return `منذ ${hours} ساعة`;
+   138→  if (days < 7) return `منذ ${days} يوم`;
+   139→  return new Date(dateStr).toLocaleDateString('ar-EG');
+   140→}
+   141→
+   142→function getInitials(name: string): string {
+   143→  const parts = name.trim().split(/\s+/);
+   144→  if (parts.length >= 2) return parts[0][0] + parts[1][0];
+   145→  return parts[0].slice(0, 2);
+   146→}
+   147→
+   148→/* ------------------------------------------------------------------ */
+   149→/*  Recipient options for compose dialog                                */
+   150→/* ------------------------------------------------------------------ */
+   151→const RECIPIENT_OPTIONS = [
+   152→  { id: 'r1', name: 'أحمد الغامدي', role: 'teacher' },
+   153→  { id: 'r2', name: 'سارة الأحمدي', role: 'teacher' },
+   154→  { id: 'r3', name: 'خالد العتيبي', role: 'admin' },
+   155→  { id: 'r4', name: 'فاطمة الزهراني', role: 'parent' },
+   156→  { id: 'r5', name: 'محمد القحطاني', role: 'parent' },
+   157→  { id: 'r6', name: 'نورة السبيعي', role: 'teacher' },
+   158→  { id: 'r7', name: 'عبدالله المطيري', role: 'parent' },
+   159→  { id: 'r8', name: 'مريم الحربي', role: 'parent' },
+   160→];
+   161→
+   162→const GROUP_RECIPIENT_OPTIONS = [
+   163→  { id: 'all-teachers', name: 'جميع المعلمين', role: 'teacher' as const, isGroup: true },
+   164→  { id: 'all-parents', name: 'جميع أولياء الأمور', role: 'parent' as const, isGroup: true },
+   165→  { id: 'class-1a', name: 'فصل الأول أ', role: 'student' as const, isGroup: true },
+   166→  { id: 'class-1b', name: 'فصل الأول ب', role: 'student' as const, isGroup: true },
+   167→  { id: 'class-2a', name: 'فصل الثاني أ', role: 'student' as const, isGroup: true },
+   168→  { id: 'class-3a', name: 'فصل الثالث أ', role: 'student' as const, isGroup: true },
+   169→  { id: 'class-4a', name: 'فصل الرابع أ', role: 'student' as const, isGroup: true },
+   170→  { id: 'class-5a', name: 'فصل الخامس أ', role: 'student' as const, isGroup: true },
+   171→];
+   172→
+   173→type RecipientOption = {
+   174→  id: string;
+   175→  name: string;
+   176→  role: string;
+   177→  isGroup?: boolean;
+   178→};
+   179→
+   180→function formatFullDate(dateStr: string): string {
+   181→  const d = new Date(dateStr);
+   182→  return d.toLocaleDateString('ar-SA', {
+   183→    weekday: 'long',
+   184→    year: 'numeric',
+   185→    month: 'long',
+   186→    day: 'numeric',
+   187→    hour: '2-digit',
+   188→    minute: '2-digit',
+   189→  });
+   190→}
+   191→
+   192→/* ------------------------------------------------------------------ */
+   193→/*  Mock data                                                          */
+   194→/* ------------------------------------------------------------------ */
+   195→const MOCK_MESSAGES: Message[] = [
+   196→  {
+   197→    id: 'msg1',
+   198→    senderId: 'r4',
+   199→    senderName: 'فاطمة الزهراني',
+   200→    senderRole: 'parent',
+   201→    recipientId: 'admin',
+   202→    recipientName: 'المدير',
+   203→    recipientRole: 'admin',
+   204→    subject: 'طلب موعد مع المعلمة',
+   205→    content: 'السلام عليكم ورحمة الله وبركاته،\n\nأود طلب موعد مع معلمة الرياضيات الأستاذة سارة لمناقشة مستوى ابني أحمد في المادة. لاحظت تراجعاً في درجاته الأخيرة وأريد التعرف على سبل المساعدة.\n\nهل يمكن تحديد موعد مناسب خلال الأسبوع القادم؟\n\nشكراً لكم.',
+   206→    isRead: false,
+   207→    isStarred: false,
+   208→    hasAttachment: false,
+   209→    priority: 'normal',
+   210→    parentId: null,
+   211→    isArchived: false,
+   212→    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+   213→  },
+   214→  {
+   215→    id: 'msg2',
+   216→    senderId: 'r1',
+   217→    senderName: 'أحمد الغامدي',
+   218→    senderRole: 'teacher',
+   219→    recipientId: 'admin',
+   220→    recipientName: 'المدير',
+   221→    recipientRole: 'admin',
+   222→    subject: 'تقرير الحضور الأسبوعي',
+   223→    content: 'السلام عليكم،\n\nمرفق تقرير الحضور الأسبوعي لفصل الصف الثالث:\n\n- إجمالي الطلاب: 32 طالب\n- نسبة الحضور: 87%\n- حالات الغياب المتكرر: 3 طلاب\n- حالات التأخير: 5 طلاب\n\nأرجو مراجعة حالات الغياب المتكرر واتخاذ الإجراءات المناسبة.\n\nمع خالص التقدير.',
+   224→    isRead: false,
+   225→    isStarred: true,
+   226→    hasAttachment: true,
+   227→    priority: 'high',
+   228→    parentId: null,
+   229→    isArchived: false,
+   230→    createdAt: new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString(),
+   231→  },
+   232→  {
+   233→    id: 'msg3',
+   234→    senderId: 'r5',
+   235→    senderName: 'محمد القحطاني',
+   236→    senderRole: 'parent',
+   237→    recipientId: 'admin',
+   238→    recipientName: 'المدير',
+   239→    recipientRole: 'admin',
+   240→    subject: 'استفسار عن موعد التسجيل',
+   241→    content: 'السلام عليكم،\n\nأريد الاستفسار عن موعد بدء التسجيل للفصل الدراسي القادم وهل هناك أوراق مطلوبة إضافية هذا العام؟\n\nجزاكم الله خيراً.',
+   242→    isRead: false,
+   243→    isStarred: false,
+   244→    hasAttachment: false,
+   245→    priority: 'normal',
+   246→    parentId: null,
+   247→    isArchived: false,
+   248→    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+   249→  },
+   250→  {
+   251→    id: 'msg4',
+   252→    senderId: 'r3',
+   253→    senderName: 'خالد العتيبي',
+   254→    senderRole: 'admin',
+   255→    recipientId: 'all-teachers',
+   256→    recipientName: 'جميع المعلمين',
+   257→    recipientRole: 'teacher',
+   258→    subject: 'اجتماع المعلمين الأسبوعي',
+   259→    content: 'بسم الله الرحمن الرحيم،\n\nأود تذكيركم بأن اجتماع المعلمين الأسبوعي سيُعقد يوم الأربعاء القادم في تمام الساعة العاشرة صباحاً في قاعة الاجتماعات الكبرى.\n\nجدول الأعمال:\n1. مراجعة نتائج الاختبارات النهائية\n2. مناقشة الخطة الدراسية الجديدة\n3. ترتيبات نهاية العام الدراسي\n\nالحضور إلزامي.\n\nمع التحية،\nخالد العتيبي - مدير المدرسة',
+   260→    isRead: true,
+   261→    isStarred: false,
+   262→    hasAttachment: false,
+   263→    priority: 'high',
+   264→    parentId: null,
+   265→    isArchived: false,
+   266→    createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+   267→  },
+   268→  {
+   269→    id: 'msg5',
+   270→    senderId: 'r2',
+   271→    senderName: 'سارة الأحمدي',
+   272→    senderRole: 'teacher',
+   273→    recipientId: 'admin',
+   274→    recipientName: 'المدير',
+   275→    recipientRole: 'admin',
+   276→    subject: 'طلب تجهيزات للمعمل',
+   277→    content: 'السلام عليكم ورحمة الله،\n\nأحتاج إلى تجهيزات إضافية لمعمل العلوم لتنفيذ التجارب العملية المقررة:\n\n1. 10 مجموعات أدوات كهربائية\n2. مواد كيميائية للتجارب (قائمة مرفقة)\n3. مجاهر إضافية\n4. شاشات عرض\n\nالميزانية المقدرة: ٥,٠٠٠ ريال\n\nأرجو الموافقة في أقرب وقت ممكن.\n\nجزاكم الله خيراً.',
+   278→    isRead: true,
+   279→    isStarred: true,
+   280→    hasAttachment: true,
+   281→    priority: 'normal',
+   282→    parentId: null,
+   283→    isArchived: false,
+   284→    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+   285→  },
+   286→  {
+   287→    id: 'msg6',
+   288→    senderId: 'r7',
+   289→    senderName: 'عبدالله المطيري',
+   290→    senderRole: 'parent',
+   291→    recipientId: 'admin',
+   292→    recipientName: 'المدير',
+   293→    recipientRole: 'admin',
+   294→    subject: 'شكوى حول النقل المدرسي',
+   295→    content: 'السلام عليكم،\n\nأود تقديم شكوى بخصوص الحافل المدرسي رقم ٣. الحافل يتأخر يومياً عن موعده بحوالي ١٥ دقيقة مما يتسبب في تأخير ابنتي عن بداية الحصة الأولى.\n\nأرجو اتخاذ الإجراءات اللازمة لحل هذه المشكلة.\n\nمع التقدير.',
+   296→    isRead: false,
+   297→    isStarred: false,
+   298→    hasAttachment: false,
+   299→    priority: 'urgent',
+   300→    parentId: null,
+   301→    isArchived: false,
+   302→    createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
+   303→  },
+   304→  {
+   305→    id: 'msg7',
+   306→    senderId: 'admin',
+   307→    senderName: 'المدير',
+   308→    senderRole: 'admin',
+   309→    recipientId: 'r4',
+   310→    recipientName: 'فاطمة الزهراني',
+   311→    recipientRole: 'parent',
+   312→    subject: 'رد: طلب موعد مع المعلمة',
+   313→    content: 'وعليكم السلام ورحمة الله وبركاته،\n\nأهلاً بك أخت فاطمة،\n\nتم تنسيق موعد مع الأستاذة سارة يوم الثلاثاء القادم في الساعة الحادية عشرة صباحاً. يرجى الحضور إلى مكتب المرشد الطلابي.\n\nمع خالص التحية.',
+   314→    isRead: true,
+   315→    isStarred: false,
+   316→    hasAttachment: false,
+   317→    priority: 'normal',
+   318→    parentId: 'msg1',
+   319→    isArchived: false,
+   320→    createdAt: new Date(Date.now() - 50 * 60 * 1000).toISOString(),
+   321→  },
+   322→  {
+   323→    id: 'msg8',
+   324→    senderId: 'r6',
+   325→    senderName: 'نورة السبيعي',
+   326→    senderRole: 'teacher',
+   327→    recipientId: 'admin',
+   328→    recipientName: 'المدير',
+   329→    recipientRole: 'admin',
+   330→    subject: 'اقتراح نشاط رياضي',
+   331→    content: 'السلام عليكم،\n\nأقترح تنظيم بطولة رياضية بين الصفوف في نهاية الفصل الدراسي تتضمن:\n\n- كرة قدم\n- كرة سلة\n- سباق تتابع\n- مسابقات قفز\n\nهذا سيعزز الروح التنافسية بين الطلاب ويحسن بيئة المدرسة.\n\nما رأيكم؟',
+   332→    isRead: true,
+   333→    isStarred: false,
+   334→    hasAttachment: false,
+   335→    priority: 'low',
+   336→    parentId: null,
+   337→    isArchived: false,
+   338→    createdAt: new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString(),
+   339→  },
+   340→  {
+   341→    id: 'msg9',
+   342→    senderId: 'r8',
+   343→    senderName: 'مريم الحربي',
+   344→    senderRole: 'parent',
+   345→    recipientId: 'admin',
+   346→    recipientName: 'المدير',
+   347→    recipientRole: 'admin',
+   348→    subject: 'استفسار عن النتائج',
+   349→    content: 'السلام عليكم،\n\nمتى ستكون نتائج اختبارات نهاية الفصل متاحة؟ وما هي طريقة الاطلاع عليها؟\n\nجزاكم الله خيراً.',
+   350→    isRead: false,
+   351→    isStarred: false,
+   352→    hasAttachment: false,
+   353→    priority: 'normal',
+   354→    parentId: null,
+   355→    isArchived: false,
+   356→    createdAt: new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString(),
+   357→  },
+   358→  {
+   359→    id: 'msg10',
+   360→    senderId: 'admin',
+   361→    senderName: 'المدير',
+   362→    senderRole: 'admin',
+   363→    recipientId: 'r1',
+   364→    recipientName: 'أحمد الغامدي',
+   365→    recipientRole: 'teacher',
+   366→    subject: 'تقييم الأداء السنوي',
+   367→    content: 'السلام عليكم ورحمة الله،\n\nنود إبلاغك بأنه تم الانتهاء من تقييم الأداء السنوي ونتائجك ممتازة. شكراً على مجهوداتك الكبيرة خلال العام الدراسي.\n\nسيتم توزيع شهادات التقدير يوم الأحد القادم.\n\nمع التحية والتقدير.',
+   368→    isRead: true,
+   369→    isStarred: true,
+   370→    hasAttachment: false,
+   371→    priority: 'normal',
+   372→    parentId: null,
+   373→    isArchived: false,
+   374→    createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
+   375→  },
+   376→  {
+   377→    id: 'msg11',
+   378→    senderId: 'r1',
+   379→    senderName: 'أحمد الغامدي',
+   380→    senderRole: 'teacher',
+   381→    recipientId: 'admin',
+   382→    recipientName: 'المدير',
+   383→    recipientRole: 'admin',
+   384→    subject: 'مشكلة في جهاز العرض',
+   385→    content: 'السلام عليكم،\n\nجهاز العرض في قاعة الصف الرابع لا يعمل بشكل صحيح. الشاشة تومض بشكل متكرر مما يؤثر على سير الدروس.\n\nأرجو إرسال فريق الصيانة في أقرب فرصة.\n\nشكراً.',
+   386→    isRead: true,
+   387→    isStarred: false,
+   388→    hasAttachment: false,
+   389→    priority: 'high',
+   390→    parentId: null,
+   391→    isArchived: false,
+   392→    createdAt: new Date(Date.now() - 1.5 * 24 * 60 * 60 * 1000).toISOString(),
+   393→  },
+   394→  {
+   395→    id: 'msg12',
+   396→    senderId: 'r4',
+   397→    senderName: 'فاطمة الزهراني',
+   398→    senderRole: 'parent',
+   399→    recipientId: 'admin',
+   400→    recipientName: 'المدير',
+   401→    recipientRole: 'admin',
+   402→    subject: 'شكر وتقدير',
+   403→    content: 'السلام عليكم ورحمة الله،\n\nأتقدم بشكري الجزيل لكم وللمعلمين على الجهود المبذولة في توجيه أبنائنا. لقد لاحظت تحسناً واضحاً في مستوى ابني منذ بداية الفصل.\n\nجزاكم الله خيراً ونفع بعلمكم.',
+   404→    isRead: true,
+   405→    isStarred: false,
+   406→    hasAttachment: false,
+   407→    priority: 'low',
+   408→    parentId: null,
+   409→    isArchived: false,
+   410→    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+   411→  },
+   412→  {
+   413→    id: 'msg13',
+   414→    senderId: 'admin',
+   415→    senderName: 'المدير',
+   416→    senderRole: 'admin',
+   417→    recipientId: 'r7',
+   418→    recipientName: 'عبدالله المطيري',
+   419→    recipientRole: 'parent',
+   420→    subject: 'رد: شكوى حول النقل المدرسي',
+   421→    content: 'وعليكم السلام ورحمة الله،\n\nنشكرك على تواصلك معنا. تم إحالة الشكوى لشركة النقل وسيتم حل المشكلة خلال يومين إن شاء الله.\n\nسنقوم بإبلاغك بالتحديثات.\n\nمع التقدير.',
+   422→    isRead: true,
+   423→    isStarred: false,
+   424→    hasAttachment: false,
+   425→    priority: 'urgent',
+   426→    parentId: 'msg6',
+   427→    isArchived: false,
+   428→    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+   429→  },
+   430→  {
+   431→    id: 'msg14',
+   432→    senderId: 'r5',
+   433→    senderName: 'محمد القحطاني',
+   434→    senderRole: 'parent',
+   435→    recipientId: 'admin',
+   436→    recipientName: 'المدير',
+   437→    recipientRole: 'admin',
+   438→    subject: 'طلب إعفاء من الرسوم',
+   439→    content: 'السلام عليكم،\n\nأود التقدم بطلب إعفاء من الرسوم الدراسية لبنتي لظروف مالية خاصة. مرفق المستندات المطلوبة.\n\nأرجو النظر في الطلب.\n\nجزاكم الله خيراً.',
+   440→    isRead: false,
+   441→    isStarred: false,
+   442→    hasAttachment: true,
+   443→    priority: 'high',
+   444→    parentId: null,
+   445→    isArchived: false,
+   446→    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+   447→  },
+   448→  {
+   449→    id: 'msg15',
+   450→    senderId: 'admin',
+   451→    senderName: 'المدير',
+   452→    senderRole: 'admin',
+   453→    recipientId: 'r2',
+   454→    recipientName: 'سارة الأحمدي',
+   455→    recipientRole: 'teacher',
+   456→    subject: 'موافقة على طلب التجهيزات',
+   457→    content: 'السلام عليكم ورحمة الله،\n\nتمت الموافقة على طلب التجهيزات للمعمل بقيمة ٤,٥٠٠ ريال. يرجى التنسيق مع قسم المشتريات لبدء الإجراءات.\n\nمع التحية.',
+   458→    isRead: true,
+   459→    isStarred: false,
+   460→    hasAttachment: false,
+   461→    priority: 'normal',
+   462→    parentId: 'msg5',
+   463→    isArchived: false,
+   464→    createdAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+   465→  },
+   466→  {
+   467→    id: 'msg16',
+   468→    senderId: 'r6',
+   469→    senderName: 'نورة السبيعي',
+   470→    senderRole: 'teacher',
+   471→    recipientId: 'admin',
+   472→    recipientName: 'المدير',
+   473→    recipientRole: 'admin',
+   474→    subject: 'تقرير الزيارة الميدانية',
+   475→    content: 'السلام عليكم،\n\nمرفق تقرير الزيارة الميدانية لمتحف العلوم والتقنية التي نظمناها لطلاب الصف الخامس يوم الخميس الماضي.\n\nعدد المشاركين: 28 طالب\nالمدة: 4 ساعات\nالتكلفة الإجمالية: 1,400 ريال\n\nالتغذية الراجعة من الطلاب كانت إيجابية جداً.\n\nمع خالص التقدير.',
+   476→    isRead: true,
+   477→    isStarred: true,
+   478→    hasAttachment: true,
+   479→    priority: 'normal',
+   480→    parentId: null,
+   481→    isArchived: false,
+   482→    createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
+   483→  },
+   484→];
+   485→
+   486→/* ------------------------------------------------------------------ */
+   487→/*  Stats card                                                         */
+   488→/* ------------------------------------------------------------------ */
+   489→function StatsCard({
+   490→  icon: Icon,
+   491→  label,
+   492→  value,
+   493→  subtext,
+   494→  glowColor,
+   495→}: {
+   496→  icon: React.ElementType;
+   497→  label: string;
+   498→  value: string | number;
+   499→  subtext?: string;
+   500→  glowColor: string;
+   501→}) {
+   502→  return (
+   503→    <div
+   504→      className="glass-card rounded-xl p-5 relative overflow-hidden animate-fade-in-up"
+   505→      style={{ animationDelay: '0ms' }}
+   506→    >
+   507→      {/* Glow effect */}
+   508→      <div
+   509→        className="absolute -top-6 -left-6 w-24 h-24 rounded-full blur-3xl opacity-20 pointer-events-none"
+   510→        style={{ background: glowColor }}
+   511→      />
+   512→      <div className="relative flex items-center gap-4">
+   513→        <div
+   514→          className="flex items-center justify-center h-12 w-12 rounded-xl shrink-0"
+   515→          style={{ background: `${glowColor}15` }}
+   516→        >
+   517→          <Icon className="h-5 w-5" style={{ color: glowColor }} />
+   518→        </div>
+   519→        <div className="flex-1 min-w-0">
+   520→          <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
+   521→          <p className="text-2xl font-bold text-white tabular-nums">{value}</p>
+   522→          {subtext && (
+   523→            <p className="text-[11px] text-muted-foreground mt-0.5">{subtext}</p>
+   524→          )}
+   525→        </div>
+   526→      </div>
+   527→    </div>
+   528→  );
+   529→}
+   530→
+   531→/* ------------------------------------------------------------------ */
+   532→/*  Message list item                                                  */
+   533→/* ------------------------------------------------------------------ */
+   534→function MessageListItem({
+   535→  message,
+   536→  isSelected,
+   537→  onSelect,
+   538→  onStarToggle,
+   539→  onVoiceCall,
+   540→  onVideoCall,
+   541→  staggerIndex,
+   542→}: {
+   543→  message: Message;
+   544→  isSelected: boolean;
+   545→  onSelect: () => void;
+   546→  onStarToggle: (e: React.MouseEvent) => void;
+   547→  onVoiceCall: () => void;
+   548→  onVideoCall: () => void;
+   549→  staggerIndex: number;
+   550→}) {
+   551→  const locale = useAppStore((s) => s.locale);
+   552→  const roleConfig = ROLE_CONFIG[message.senderRole];
+   553→  const priorityConfig = PRIORITY_CONFIG[message.priority];
+   554→  const isUnread = !message.isRead;
+   555→
+   556→  return (
+   557→    <div
+   558→      role="button"
+   559→      tabIndex={0}
+   560→      onClick={onSelect}
+   561→      onKeyDown={(e) => {
+   562→        if (e.key === 'Enter' || e.key === ' ') {
+   563→          e.preventDefault();
+   564→          onSelect();
+   565→        }
+   566→      }}
+   567→      className={cn(
+   568→        'w-full text-right rounded-xl p-3.5 transition-all duration-200 group relative animate-fade-in-up cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A574]/50',
+   569→        isSelected
+   570→          ? 'bg-[rgba(212,165,116,0.08)]'
+   571→          : 'hover:bg-[rgba(212,165,116,0.04)]',
+   572→      )}
+   573→      style={{
+   574→        border: isSelected
+   575→          ? '1px solid rgba(212,165,116,0.25)'
+   576→          : '1px solid rgba(255,255,255,0.04)',
+   577→        borderRight: isUnread
+   578→          ? '3px solid #D4A574'
+   579→          : isSelected
+   580→            ? '3px solid rgba(212,165,116,0.3)'
+   581→            : '3px solid transparent',
+   582→        animationDelay: `${staggerIndex * 40}ms`,
+   583→      }}
+   584→      onMouseEnter={(e) => {
+   585→        if (!isSelected) {
+   586→          e.currentTarget.style.backgroundColor = 'rgba(212,165,116,0.06)';
+   587→        }
+   588→      }}
+   589→      onMouseLeave={(e) => {
+   590→        // Always clear the hover tint; a stale tint would otherwise override
+   591→        // the selected-row background when the selection changes under the cursor.
+   592→        e.currentTarget.style.backgroundColor = 'transparent';
+   593→      }}
+   594→    >
+   595→      <div className="flex items-start gap-3">
+   596→        {/* Avatar */}
+   597→        <div
+   598→          className="shrink-0 h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold mt-0.5 shadow-md"
+   599→          style={{ background: roleConfig.gradient }}
+   600→        >
+   601→          {getInitials(message.senderName)}
+   602→        </div>
+   603→
+   604→        {/* Content */}
+   605→        <div className="flex-1 min-w-0 space-y-1">
+   606→          <div className="flex items-center justify-between gap-2">
+   607→            <span
+   608→              className={cn(
+   609→                'text-sm truncate',
+   610→                isUnread ? 'font-bold text-white' : 'font-medium text-slate-300',
+   611→              )}
+   612→            >
+   613→              {message.senderName}
+   614→            </span>
+   615→            <div className="flex items-center gap-1.5 shrink-0">
+   616→              {message.priority === 'urgent' && (
+   617→                <span className="status-dot h-2 w-2 rounded-full bg-rose-500" />
+   618→              )}
+   619→              {message.hasAttachment && (
+   620→                <Paperclip className="h-3 w-3 text-slate-500" />
+   621→              )}
+   622→            </div>
+   623→          </div>
+   624→
+   625→          <p
+   626→            className={cn(
+   627→              'text-xs truncate',
+   628→              isUnread ? 'text-slate-200 font-medium' : 'text-slate-400',
+   629→            )}
+   630→          >
+   631→            {message.subject}
+   632→          </p>
+   633→
+   634→          <div className="flex items-center justify-between gap-2">
+   635→            <p className="text-[11px] text-slate-500 truncate flex-1">
+   636→              {message.content.slice(0, 50)}...
+   637→            </p>
+   638→            <span className="text-[10px] text-slate-600 shrink-0 tabular-nums">
+   639→              {relativeTime(message.createdAt)}
+   640→            </span>
+   641→          </div>
+   642→        </div>
+   643→
+   644→        {/* Hover call actions + star toggle */}
+   645→        <div className="shrink-0 mt-1 flex items-center gap-0.5">
+   646→          <div
+   647→            className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200"
+   648→          >
+   649→            <button
+   650→              type="button"
+   651→              onClick={(e) => {
+   652→                e.stopPropagation();
+   653→                onVoiceCall();
+   654→              }}
+   655→              title={t('messages.voiceCall', locale)}
+   656→              aria-label={t('messages.voiceCall', locale)}
+   657→              className="p-1.5 rounded-lg text-slate-600 hover:text-[#D4A574] hover:bg-[#D4A574]/10 transition-colors duration-200"
+   658→            >
+   659→              <Phone className="h-3.5 w-3.5" />
+   660→            </button>
+   661→            <button
+   662→              type="button"
+   663→              onClick={(e) => {
+   664→                e.stopPropagation();
+   665→                onVideoCall();
+   666→              }}
+   667→              title={t('messages.videoCall', locale)}
+   668→              aria-label={t('messages.videoCall', locale)}
+   669→              className="p-1.5 rounded-lg text-slate-600 hover:text-[#D4A574] hover:bg-[#D4A574]/10 transition-colors duration-200"
+   670→            >
+   671→              <Video className="h-3.5 w-3.5" />
+   672→            </button>
+   673→          </div>
+   674→          <button
+   675→            type="button"
+   676→            onClick={onStarToggle}
+   677→            className={cn(
+   678→              'shrink-0 transition-all duration-200 active:scale-75',
+   679→              message.isStarred
+   680→                ? 'text-[#D4A574] hover:text-[#E8C9A8]'
+   681→                : 'text-slate-600 hover:text-slate-400',
+   682→            )}
+   683→            style={{
+   684→              transform: message.isStarred ? 'scale(1.1)' : 'scale(1)',
+   685→            }}
+   686→          >
+   687→            {message.isStarred ? (
+   688→              <Star className="h-4 w-4 fill-[#D4A574]" />
+   689→            ) : (
+   690→              <Star className="h-4 w-4" />
+   691→            )}
+   692→          </button>
+   693→        </div>
+   694→      </div>
+   695→    </div>
+   696→  );
+   697→}
+   698→
+   699→/* ------------------------------------------------------------------ */
+   700→/*  Message detail view                                                */
+   701→/* ------------------------------------------------------------------ */
+   702→function MessageDetail({
+   703→  message,
+   704→  threadMessages,
+   705→  onReply,
+   706→  onDelete,
+   707→  onArchive,
+   708→  onForward,
+   709→  onReplyViaDialog,
+   710→  onStarToggle,
+   711→  onVoiceCall,
+   712→  onVideoCall,
+   713→}: {
+   714→  message: Message;
+   715→  threadMessages: Message[];
+   716→  onReply: (content: string) => void;
+   717→  onDelete: () => void;
+   718→  onArchive: () => void;
+   719→  onForward: () => void;
+   720→  onReplyViaDialog: () => void;
+   721→  onStarToggle: () => void;
+   722→  onVoiceCall: () => void;
+   723→  onVideoCall: () => void;
+   724→}) {
+   725→  const locale = useAppStore((s) => s.locale);
+   726→  const [replyText, setReplyText] = useState('');
+   727→  const senderConfig = ROLE_CONFIG[message.senderRole];
+   728→  const recipientConfig = ROLE_CONFIG[message.recipientRole];
+   729→  const priorityConfig = PRIORITY_CONFIG[message.priority];
+   730→
+   731→  const handleSendReply = useCallback(() => {
+   732→    if (replyText.trim()) {
+   733→      onReply(replyText.trim());
+   734→      setReplyText('');
+   735→    }
+   736→  }, [replyText, onReply]);
+   737→
+   738→  return (
+   739→    <div className="flex flex-col h-full animate-fade-in-up">
+   740→      {/* Header with action buttons row */}
+   741→      <div className="flex-shrink-0 p-5 border-b border-white/[0.06]">
+   742→        {/* Top action bar */}
+   743→        <div className="flex items-center justify-between gap-2 mb-4">
+   744→          <div className="flex items-center gap-1.5">
+   745→            <Button
+   746→              variant="outline"
+   747→              size="sm"
+   748→              className="gap-1.5 text-xs text-slate-300 border-white/[0.08] hover:bg-[#D4A574]/10 hover:text-[#D4A574] hover:border-[#D4A574]/40 rounded-lg"
+   749→              onClick={onReplyViaDialog}
+   750→            >
+   751→              <Reply className="h-3.5 w-3.5" />
+   752→              رد
+   753→            </Button>
+   754→            <Button
+   755→              variant="outline"
+   756→              size="sm"
+   757→              className="gap-1.5 text-xs text-slate-300 border-white/[0.08] hover:bg-white/[0.05] hover:text-slate-200 rounded-lg"
+   758→              onClick={onForward}
+   759→            >
+   760→              <Forward className="h-3.5 w-3.5" />
+   761→              إعادة توجيه
+   762→            </Button>
+   763→            <Button
+   764→              variant="outline"
+   765→              size="sm"
+   766→              className="gap-1.5 text-xs text-slate-300 border-white/[0.08] hover:bg-white/[0.05] hover:text-slate-200 rounded-lg"
+   767→              onClick={onArchive}
+   768→            >
+   769→              <Archive className="h-3.5 w-3.5" />
+   770→              أرشفة
+   771→            </Button>
+   772→            <Button
+   773→              variant="outline"
+   774→              size="sm"
+   775→              className="gap-1.5 text-xs text-red-400 border-red-400/20 hover:bg-red-400/10 hover:text-red-300 hover:border-red-400/40 rounded-lg"
+   776→              onClick={onDelete}
+   777→            >
+   778→              <Trash2 className="h-3.5 w-3.5" />
+   779→              حذف
+   780→            </Button>
+   781→          </div>
+   782→          <div className="flex items-center gap-1">
+   783→            <button
+   784→              onClick={onVoiceCall}
+   785→              title={t('messages.voiceCall', locale)}
+   786→              aria-label={t('messages.voiceCall', locale)}
+   787→              className="p-2 rounded-lg text-slate-500 hover:text-[#D4A574] hover:bg-[#D4A574]/10 transition-all duration-200"
+   788→            >
+   789→              <Phone className="h-4 w-4" />
+   790→            </button>
+   791→            <button
+   792→              onClick={onVideoCall}
+   793→              title={t('messages.videoCall', locale)}
+   794→              aria-label={t('messages.videoCall', locale)}
+   795→              className="p-2 rounded-lg text-slate-500 hover:text-[#D4A574] hover:bg-[#D4A574]/10 transition-all duration-200"
+   796→            >
+   797→              <Video className="h-4 w-4" />
+   798→            </button>
+   799→            <button
+   800→              onClick={onStarToggle}
+   801→              className={cn(
+   802→                'p-2 rounded-lg transition-all duration-200',
+   803→                message.isStarred
+   804→                  ? 'text-[#D4A574] hover:bg-[#D4A574]/10'
+   805→                  : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.05]',
+   806→              )}
+   807→              title={message.isStarred ? 'إزالة النجمة' : 'تمييز بنجمة'}
+   808→            >
+   809→              {message.isStarred ? (
+   810→                <Star className="h-4 w-4 fill-[#D4A574]" />
+   811→              ) : (
+   812→                <Star className="h-4 w-4" />
+   813→              )}
+   814→            </button>
+   815→          </div>
+   816→        </div>
+   817→
+   818→        {/* Sender info */}
+   819→        <div className="flex items-start gap-3 min-w-0">
+   820→          {/* Avatar */}
+   821→          <div
+   822→            className="shrink-0 h-12 w-12 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-lg mt-0.5"
+   823→            style={{ background: senderConfig.gradient }}
+   824→          >
+   825→            {getInitials(message.senderName)}
+   826→          </div>
+   827→          <div className="min-w-0 space-y-1 flex-1">
+   828→            <div className="flex items-center gap-2 flex-wrap">
+   829→              <span className="font-bold text-white text-base">
+   830→                {message.senderName}
+   831→              </span>
+   832→              <span
+   833→                className={cn(
+   834→                  'text-[11px] font-medium px-2 py-0.5 rounded-full',
+   835→                  senderConfig.color,
+   836→                  senderConfig.bgColor,
+   837→                )}
+   838→              >
+   839→                {senderConfig.label}
+   840→              </span>
+   841→            </div>
+   842→            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+   843→              <span>إلى: {message.recipientName}</span>
+   844→              <span
+   845→                className={cn(
+   846→                  'text-[10px] font-medium px-1.5 py-0 rounded-full',
+   847→                  recipientConfig.color,
+   848→                  recipientConfig.bgColor,
+   849→                )}
+   850→              >
+   851→                {recipientConfig.label}
+   852→              </span>
+   853→            </div>
+   854→          </div>
+   855→        </div>
+   856→
+   857→        {/* Subject + metadata row */}
+   858→        <div className="mt-3 flex items-start justify-between gap-3">
+   859→          <h2 className="text-lg font-bold text-white leading-snug">{message.subject}</h2>
+   860→          <div className="flex items-center gap-2 shrink-0 mt-1">
+   861→            <span
+   862→              className={cn(
+   863→                'text-[11px] font-medium px-2 py-0.5 rounded-full',
+   864→                priorityConfig.color,
+   865→                priorityConfig.bgColor,
+   866→              )}
+   867→            >
+   868→              {priorityConfig.label}
+   869→            </span>
+   870→            {message.hasAttachment && (
+   871→              <span className="flex items-center gap-1 text-[11px] text-slate-500">
+   872→                <Paperclip className="h-3 w-3" />
+   873→                مرفقات
+   874→              </span>
+   875→            )}
+   876→          </div>
+   877→        </div>
+   878→
+   879→        {/* Date/time */}
+   880→        <div className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-500">
+   881→          <Clock className="h-3 w-3" />
+   882→          <span>{formatFullDate(message.createdAt)}</span>
+   883→          <span className="text-slate-700 mr-1">({relativeTime(message.createdAt)})</span>
+   884→        </div>
+   885→      </div>
+   886→
+   887→      {/* Thread + Content */}
+   888→      <div className="flex-1 overflow-y-auto p-5 space-y-4 sidebar-scroll">
+   889→        {/* Thread messages (replies before this message) */}
+   890→        {threadMessages.length > 0 && (
+   891→          <div className="space-y-3 mb-4">
+   892→            {threadMessages
+   893→              .filter((m) => m.createdAt < message.createdAt)
+   894→              .map((m) => {
+   895→                const mConfig = ROLE_CONFIG[m.senderRole];
+   896→                return (
+   897→                  <div
+   898→                    key={m.id}
+   899→                    className="rounded-lg p-3 text-sm"
+   900→                    style={{
+   901→                      backgroundColor: 'rgba(255,255,255,0.02)',
+   902→                      border: '1px solid rgba(255,255,255,0.04)',
+   903→                    }}
+   904→                  >
+   905→                    <div className="flex items-center gap-2 mb-2">
+   906→                      <span className="text-xs font-medium text-slate-300">
+   907→                        {m.senderName}
+   908→                      </span>
+   909→                      <span
+   910→                        className={cn(
+   911→                          'text-[10px] px-1.5 py-0 rounded-full',
+   912→                          mConfig.color,
+   913→                          mConfig.bgColor,
+   914→                        )}
+   915→                      >
+   916→                        {mConfig.label}
+   917→                      </span>
+   918→                      <span className="text-[10px] text-slate-600">
+   919→                        {relativeTime(m.createdAt)}
+   920→                      </span>
+   921→                    </div>
+   922→                    <p className="text-slate-400 whitespace-pre-wrap leading-relaxed">
+   923→                      {m.content}
+   924→                    </p>
+   925→                  </div>
+   926→                );
+   927→              })}
+   928→          </div>
+   929→        )}
+   930→
+   931→        {/* Main content */}
+   932→        <div
+   933→          className="rounded-xl p-5 text-sm leading-[1.9] whitespace-pre-wrap text-slate-200"
+   934→          style={{
+   935→            backgroundColor: 'rgba(255,255,255,0.02)',
+   936→            border: '1px solid rgba(255,255,255,0.05)',
+   937→          }}
+   938→        >
+   939→          {message.content}
+   940→        </div>
+   941→
+   942→        {/* Thread messages (replies after this message) */}
+   943→        {threadMessages.length > 0 && (
+   944→          <div className="space-y-3 mt-4">
+   945→            {threadMessages
+   946→              .filter((m) => m.createdAt > message.createdAt)
+   947→              .map((m) => {
+   948→                const mConfig = ROLE_CONFIG[m.senderRole];
+   949→                return (
+   950→                  <div
+   951→                    key={m.id}
+   952→                    className="rounded-lg p-3 text-sm"
+   953→                    style={{
+   954→                      backgroundColor: 'rgba(212,165,116,0.03)',
+   955→                      border: '1px solid rgba(212,165,116,0.1)',
+   956→                      borderRight: '3px solid rgba(212,165,116,0.3)',
+   957→                    }}
+   958→                  >
+   959→                    <div className="flex items-center gap-2 mb-2">
+   960→                      <span className="text-xs font-medium text-slate-300">
+   961→                        {m.senderName}
+   962→                      </span>
+   963→                      <span
+   964→                        className={cn(
+   965→                          'text-[10px] px-1.5 py-0 rounded-full',
+   966→                          mConfig.color,
+   967→                          mConfig.bgColor,
+   968→                        )}
+   969→                      >
+   970→                        {mConfig.label}
+   971→                      </span>
+   972→                      <span className="text-[10px] text-slate-600">
+   973→                        {relativeTime(m.createdAt)}
+   974→                      </span>
+   975→                    </div>
+   976→                    <p className="text-slate-400 whitespace-pre-wrap leading-relaxed">
+   977→                      {m.content}
+   978→                    </p>
+   979→                  </div>
+   980→                );
+   981→              })}
+   982→          </div>
+   983→        )}
+   984→      </div>
+   985→
+   986→      {/* Quick reply area */}
+   987→      <div className="flex-shrink-0 p-4 border-t border-white/[0.06]">
+   988→        <div className="flex items-end gap-2">
+   989→          <div className="flex-1 relative">
+   990→            <Textarea
+   991→              id="reply-textarea"
+   992→              value={replyText}
+   993→              onChange={(e) => setReplyText(e.target.value)}
+   994→              placeholder="اكتب رد سريع هنا..."
+   995→              className="min-h-[60px] max-h-[120px] resize-none rounded-lg text-sm bg-white/[0.03] border-white/[0.08] text-white placeholder:text-slate-600 focus-visible:ring-[#D4A574]/40 focus-visible:border-[#D4A574]/30"
+   996→              dir="rtl"
+   997→            />
+   998→          </div>
+   999→          <button
+  1000→            type="button"
+  1001→            onClick={() => {
+  1002→              if (replyText.trim()) handleSendReply();
+  1003→            }}
+  1004→            className="shrink-0 flex items-center justify-center h-[60px] w-[60px] rounded-xl transition-all duration-200 active:scale-95 disabled:opacity-40"
+  1005→            disabled={!replyText.trim()}
+  1006→            style={{
+  1007→              background:
+  1008→                'linear-gradient(135deg, #D4A574 0%, #B07D4F 100%)',
+  1009→              boxShadow: replyText.trim()
+  1010→                ? '0 4px 20px rgba(212, 165, 116, 0.3)'
+  1011→                : 'none',
+  1012→            }}
+  1013→          >
+  1014→            <Send className="h-4 w-4 text-white" />
+  1015→          </button>
+  1016→        </div>
+  1017→      </div>
+  1018→    </div>
+  1019→  );
+  1020→}
+  1021→
+  1022→/* ------------------------------------------------------------------ */
+  1023→/*  Compose dialog                                                     */
+  1024→/* ------------------------------------------------------------------ */
+  1025→
+  1026→type ComposeInitialValues = {
+  1027→  recipientId?: string;
+  1028→  recipientName?: string;
+  1029→  recipientRole?: Message['recipientRole'];
+  1030→  subject?: string;
+  1031→  content?: string;
+  1032→  priority?: Message['priority'];
+  1033→};
+  1034→
+  1035→function ComposeDialog({
+  1036→  open,
+  1037→  onOpenChange,
+  1038→  onSend,
+  1039→  initialValues,
+  1040→}: {
+  1041→  open: boolean;
+  1042→  onOpenChange: (open: boolean) => void;
+  1043→  onSend: (data: {
+  1044→    recipientId: string;
+  1045→    recipientName: string;
+  1046→    recipientRole: Message['recipientRole'];
+  1047→    subject: string;
+  1048→    content: string;
+  1049→    priority: Message['priority'];
+  1050→  }) => void;
+  1051→  initialValues?: ComposeInitialValues;
+  1052→}) {
+  1053→  /* Derive initial state from initialValues */
+  1054→  const initRecipientId = initialValues?.recipientId ?? '';
+  1055→  const initRecipientSearch = (() => {
+  1056→    if (initialValues?.recipientId) {
+  1057→      const found = RECIPIENT_OPTIONS.find((r) => r.id === initialValues.recipientId)
+  1058→        ?? GROUP_RECIPIENT_OPTIONS.find((r) => r.id === initialValues.recipientId);
+  1059→      return found ? found.name : '';
+  1060→    }
+  1061→    return '';
+  1062→  })();
+  1063→
+  1064→  const [recipientId, setRecipientId] = useState(initRecipientId);
+  1065→  const [subject, setSubject] = useState(initialValues?.subject ?? '');
+  1066→  const [content, setContent] = useState(initialValues?.content ?? '');
+  1067→  const [priority, setPriority] = useState<Message['priority']>(initialValues?.priority ?? 'normal');
+  1068→  const [isSending, setIsSending] = useState(false);
+  1069→  const [recipientSearch, setRecipientSearch] = useState(initRecipientSearch);
+  1070→  const [showGroupSelector, setShowGroupSelector] = useState(false);
+  1071→  // Tracks the simulated-send timer so Cancel/unmount aborts a pending send
+  1072→  const sendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  1073→
+  1074→  useEffect(() => {
+  1075→    return () => {
+  1076→      if (sendTimerRef.current) {
+  1077→        clearTimeout(sendTimerRef.current);
+  1078→        sendTimerRef.current = null;
+  1079→      }
+  1080→    };
+  1081→  }, []);
+  1082→
+  1083→  const allRecipients = useMemo<RecipientOption[]>(
+  1084→    () => [...GROUP_RECIPIENT_OPTIONS, ...RECIPIENT_OPTIONS.map((r) => ({ ...r, isGroup: false }))],
+  1085→    [],
+  1086→  );
+  1087→
+  1088→  const filteredRecipients = useMemo(() => {
+  1089→    if (!recipientSearch.trim()) {
+  1090→      return showGroupSelector ? GROUP_RECIPIENT_OPTIONS : RECIPIENT_OPTIONS.map((r) => ({ ...r, isGroup: false }));
+  1091→    }
+  1092→    const q = recipientSearch.trim();
+  1093→    return allRecipients.filter((r) => r.name.includes(q));
+  1094→  }, [recipientSearch, showGroupSelector, allRecipients]);
+  1095→
+  1096→  const selectedRecipient = allRecipients.find(
+  1097→    (r) => r.id === recipientId,
+  1098→  );
+  1099→
+  1100→  const handleSend = useCallback(() => {
+  1101→    if (!recipientId || !subject.trim() || !content.trim()) return;
+  1102→
+  1103→    setIsSending(true);
+  1104→
+  1105→    // Simulate send delay; the timer is tracked so Cancel/unmount aborts it
+  1106→    if (sendTimerRef.current) clearTimeout(sendTimerRef.current);
+  1107→    sendTimerRef.current = setTimeout(() => {
+  1108→      sendTimerRef.current = null;
+  1109→      const recipient = allRecipients.find((r) => r.id === recipientId)
+  1110→        // Reply/forward prefills may reference someone outside the option
+  1111→        // lists (e.g. 'admin') — fall back to the identity passed in.
+  1112→        ?? (initialValues?.recipientId === recipientId && initialValues?.recipientName
+  1113→          ? {
+  1114→              id: recipientId,
+  1115→              name: initialValues.recipientName,
+  1116→              role: (initialValues.recipientRole ?? 'teacher') as string,
+  1117→            }
+  1118→          : undefined);
+  1119→      if (recipient) {
+  1120→        onSend({
+  1121→          recipientId,
+  1122→          recipientName: recipient.name,
+  1123→          recipientRole: recipient.role as Message['recipientRole'],
+  1124→          subject: subject.trim(),
+  1125→          content: content.trim(),
+  1126→          priority,
+  1127→        });
+  1128→      }
+  1129→      setIsSending(false);
+  1130→      setRecipientId('');
+  1131→      setSubject('');
+  1132→      setContent('');
+  1133→      setPriority('normal');
+  1134→      setRecipientSearch('');
+  1135→      setShowGroupSelector(false);
+  1136→      onOpenChange(false);
+  1137→    }, 800);
+  1138→  }, [recipientId, subject, content, priority, onSend, onOpenChange, allRecipients, initialValues]);
+  1139→
+  1140→  const canSend = recipientId && subject.trim() && content.trim() && !isSending;
+  1141→
+  1142→  return (
+  1143→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1144→      <DialogContent
+  1145→        className="glass-card-elevated max-w-lg w-full p-0"
+  1146→        dir="rtl"
+  1147→        style={{
+  1148→          borderColor: 'rgba(212, 165, 116, 0.15)',
+  1149→        }}
+  1150→      >
+  1151→        <DialogHeader className="p-6 pb-0">
+  1152→          <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
+  1153→            <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-[#D4A574]/10">
+  1154→              <Plus className="h-4 w-4 text-[#D4A574]" />
+  1155→            </div>
+  1156→            {initialValues ? 'إرسال رسالة' : 'رسالة جديدة'}
+  1157→          </DialogTitle>
+  1158→        </DialogHeader>
+  1159→
+  1160→        <div className="p-6 space-y-4">
+  1161→          {/* Recipient type toggle */}
+  1162→          <div className="space-y-2">
+  1163→            <label className="text-sm font-medium text-slate-300">
+  1164→              المرسل إليه
+  1165→            </label>
+  1166→            <div className="flex gap-2 mb-2">
+  1167→              <button
+  1168→                type="button"
+  1169→                onClick={() => setShowGroupSelector(false)}
+  1170→                className={cn(
+  1171→                  'text-xs font-medium px-3 py-1.5 rounded-lg transition-all duration-200',
+  1172→                  !showGroupSelector
+  1173→                    ? 'bg-[#D4A574] text-white shadow-[0_2px_12px_rgba(212,165,116,0.3)]'
+  1174→                    : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200 border border-white/[0.06]',
+  1175→                )}
+  1176→              >
+  1177→                فرد
+  1178→              </button>
+  1179→              <button
+  1180→                type="button"
+  1181→                onClick={() => setShowGroupSelector(true)}
+  1182→                className={cn(
+  1183→                  'text-xs font-medium px-3 py-1.5 rounded-lg transition-all duration-200',
+  1184→                  showGroupSelector
+  1185→                    ? 'bg-[#D4A574] text-white shadow-[0_2px_12px_rgba(212,165,116,0.3)]'
+  1186→                    : 'bg-white/[0.04] text-slate-400 hover:bg-white/[0.08] hover:text-slate-200 border border-white/[0.06]',
+  1187→                )}
+  1188→              >
+  1189→                مجموعة
+  1190→              </button>
+  1191→            </div>
+  1192→            <div className="relative">
+  1193→              <Input
+  1194→                placeholder={showGroupSelector ? 'ابحث عن فصل أو مجموعة...' : 'ابحث عن المرسل إليه...'}
+  1195→                value={selectedRecipient ? selectedRecipient.name : recipientSearch}
+  1196→                onChange={(e) => {
+  1197→                  if (selectedRecipient) {
+  1198→                    setRecipientId('');
+  1199→                    setRecipientSearch(selectedRecipient.name);
+  1200→                  } else {
+  1201→                    setRecipientSearch(e.target.value);
+  1202→                  }
+  1203→                }}
+  1204→                className="rounded-lg text-sm bg-white/[0.03] border-white/[0.08] text-white placeholder:text-slate-600 focus-visible:ring-[#D4A574]/40 focus-visible:border-[#D4A574]/30"
+  1205→              />
+  1206→              {/* Selected recipient badge */}
+  1207→              {selectedRecipient && (
+  1208→                <button
+  1209→                  type="button"
+  1210→                  onClick={() => {
+  1211→                    setRecipientId('');
+  1212→                    setRecipientSearch('');
+  1213→                  }}
+  1214→                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+  1215→                >
+  1216→                  <X className="h-4 w-4" />
+  1217→                </button>
+  1218→              )}
+  1219→              {/* Dropdown */}
+  1220→              {!selectedRecipient && recipientSearch && filteredRecipients.length > 0 && (
+  1221→                <div
+  1222→                  className="absolute top-full right-0 left-0 mt-1 rounded-lg overflow-hidden z-50 max-h-48 overflow-y-auto sidebar-scroll"
+  1223→                  style={{
+  1224→                    backgroundColor: '#1A1A24',
+  1225→                    border: '1px solid rgba(212, 165, 116, 0.15)',
+  1226→                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
+  1227→                  }}
+  1228→                >
+  1229→                  {filteredRecipients.map((r) => {
+  1230→                    const rConfig = ROLE_CONFIG[r.role as Message['senderRole']];
+  1231→                    return (
+  1232→                      <button
+  1233→                        key={r.id}
+  1234→                        type="button"
+  1235→                        onClick={() => {
+  1236→                          setRecipientId(r.id);
+  1237→                          setRecipientSearch('');
+  1238→                        }}
+  1239→                        className="w-full text-right px-4 py-2.5 text-sm transition-colors hover:bg-[rgba(212,165,116,0.06)] flex items-center justify-between"
+  1240→                      >
+  1241→                        <span className="flex items-center gap-2">
+  1242→                          {r.isGroup && (
+  1243→                            <span className="flex items-center justify-center h-5 w-5 rounded bg-[#D4A574]/15">
+  1244→                              <MessageSquare className="h-3 w-3 text-[#D4A574]" />
+  1245→                            </span>
+  1246→                          )}
+  1247→                          <span className="text-slate-200">{r.name}</span>
+  1248→                        </span>
+  1249→                        <span
+  1250→                          className={cn(
+  1251→                            'text-[10px] font-medium px-2 py-0.5 rounded-full',
+  1252→                            rConfig.color,
+  1253→                            rConfig.bgColor,
+  1254→                          )}
+  1255→                        >
+  1256→                          {rConfig.label}
+  1257→                        </span>
+  1258→                      </button>
+  1259→                    );
+  1260→                  })}
+  1261→                </div>
+  1262→              )}
+  1263→              {/* No results */}
+  1264→              {!selectedRecipient && recipientSearch && filteredRecipients.length === 0 && (
+  1265→                <div
+  1266→                  className="absolute top-full right-0 left-0 mt-1 rounded-lg overflow-hidden z-50 p-4 text-center"
+  1267→                  style={{
+  1268→                    backgroundColor: '#1A1A24',
+  1269→                    border: '1px solid rgba(255, 255, 255, 0.06)',
+  1270→                  }}
+  1271→                >
+  1272→                  <p className="text-sm text-slate-500">لا توجد نتائج</p>
+  1273→                </div>
+  1274→              )}
+  1275→            </div>
+  1276→          </div>
+  1277→
+  1278→          {/* Subject */}
+  1279→          <div className="space-y-2">
+  1280→            <label className="text-sm font-medium text-slate-300">
+  1281→              الموضوع
+  1282→            </label>
+  1283→            <Input
+  1284→              value={subject}
+  1285→              onChange={(e) => setSubject(e.target.value)}
+  1286→              placeholder="موضوع الرسالة..."
+  1287→              className="rounded-lg text-sm bg-white/[0.03] border-white/[0.08] text-white placeholder:text-slate-600 focus-visible:ring-[#D4A574]/40 focus-visible:border-[#D4A574]/30"
+  1288→            />
+  1289→          </div>
+  1290→
+  1291→          {/* Message body */}
+  1292→          <div className="space-y-2">
+  1293→            <label className="text-sm font-medium text-slate-300">
+  1294→              نص الرسالة
+  1295→            </label>
+  1296→            <Textarea
+  1297→              value={content}
+  1298→              onChange={(e) => setContent(e.target.value)}
+  1299→              placeholder="اكتب رسالتك هنا..."
+  1300→              className="min-h-[120px] rounded-lg text-sm bg-white/[0.03] border-white/[0.08] text-white placeholder:text-slate-600 focus-visible:ring-[#D4A574]/40 focus-visible:border-[#D4A574]/30 resize-none leading-relaxed"
+  1301→              dir="rtl"
+  1302→            />
+  1303→          </div>
+  1304→
+  1305→          {/* Priority */}
+  1306→          <div className="space-y-2">
+  1307→            <label className="text-sm font-medium text-slate-300">
+  1308→              الأولوية
+  1309→            </label>
+  1310→            <Select
+  1311→              value={priority}
+  1312→              onValueChange={(v) => setPriority(v as Message['priority'])}
+  1313→            >
+  1314→              <SelectTrigger className="rounded-lg text-sm bg-white/[0.03] border-white/[0.08] text-white focus:ring-[#D4A574]/40 focus:border-[#D4A574]/30">
+  1315→                <SelectValue />
+  1316→              </SelectTrigger>
+  1317→              <SelectContent className="bg-[#1A1A24] border-white/[0.08]">
+  1318→                {Object.entries(PRIORITY_CONFIG).map(([key, config]) => (
+  1319→                  <SelectItem key={key} value={key}>
+  1320→                    <span className="flex items-center gap-2">
+  1321→                      <span
+  1322→                        className={cn(
+  1323→                          'h-2 w-2 rounded-full',
+  1324→                          config.dotColor,
+  1325→                        )}
+  1326→                      />
+  1327→                      <span>{config.label}</span>
+  1328→                    </span>
+  1329→                  </SelectItem>
+  1330→                ))}
+  1331→              </SelectContent>
+  1332→            </Select>
+  1333→          </div>
+  1334→        </div>
+  1335→
+  1336→        {/* Footer */}
+  1337→        <DialogFooter className="p-6 pt-0 flex gap-2">
+  1338→          <Button
+  1339→            onClick={handleSend}
+  1340→            disabled={!canSend}
+  1341→            className={cn(
+  1342→              'flex-1 gap-2 rounded-lg text-white font-medium',
+  1343→              canSend && 'btn-shine',
+  1344→            )}
+  1345→            style={{
+  1346→              background: canSend
+  1347→                ? 'linear-gradient(135deg, #D4A574 0%, #B07D4F 100%)'
+  1348→                : undefined,
+  1349→              boxShadow: canSend
+  1350→                ? '0 4px 20px rgba(212, 165, 116, 0.3)'
+  1351→                : 'none',
+  1352→            }}
+  1353→          >
+  1354→            {isSending ? (
+  1355→              <Loader2 className="h-4 w-4 animate-spin" />
+  1356→            ) : (
+  1357→              <Send className="h-4 w-4" />
+  1358→            )}
+  1359→            {isSending ? 'جارٍ الإرسال...' : 'إرسال'}
+  1360→          </Button>
+  1361→          <Button
+  1362→            variant="outline"
+  1363→            onClick={() => onOpenChange(false)}
+  1364→            className="gap-2 text-slate-300 border-white/[0.08] hover:bg-white/[0.05] rounded-lg"
+  1365→          >
+  1366→            إلغاء
+  1367→          </Button>
+  1368→        </DialogFooter>
+  1369→      </DialogContent>
+  1370→    </Dialog>
+  1371→  );
+  1372→}
+  1373→
+  1374→/* ------------------------------------------------------------------ */
+  1375→/*  Empty state – no message selected                                   */
+  1376→/* ------------------------------------------------------------------ */
+  1377→function EmptyDetailState() {
+  1378→  return (
+  1379→    <div className="flex flex-col items-center justify-center h-full py-20 px-4">
+  1380→      <div className="relative mb-6">
+  1381→        <div className="flex items-center justify-center h-24 w-24 rounded-3xl bg-white/[0.03] border border-white/[0.06]">
+  1382→          <MessageSquare className="h-12 w-12 text-slate-600" />
+  1383→        </div>
+  1384→      </div>
+  1385→      <h3 className="text-lg font-semibold text-slate-400 mb-2">
+  1386→        لا توجد رسالة محددة
+  1387→      </h3>
+  1388→      <p className="text-sm text-muted-foreground text-center max-w-sm leading-relaxed">
+  1389→        اختر رسالة من القائمة لعرض تفاصيلها
+  1390→      </p>
+  1391→    </div>
+  1392→  );
+  1393→}
+  1394→
+  1395→/* ------------------------------------------------------------------ */
+  1396→/*  Empty state – no messages at all                                   */
+  1397→/* ------------------------------------------------------------------ */
+  1398→function EmptyInboxState() {
+  1399→  return (
+  1400→    <div className="flex flex-col items-center justify-center py-20 px-4 rounded-xl"
+  1401→      style={{
+  1402→        backgroundColor: '#1A1A24',
+  1403→        border: '1px solid rgba(255,255,255,0.06)',
+  1404→      }}
+  1405→    >
+  1406→      <div className="relative mb-6">
+  1407→        <div className="flex items-center justify-center h-24 w-24 rounded-3xl bg-white/[0.03] border border-white/[0.06]">
+  1408→          <Inbox className="h-12 w-12 text-slate-500" />
+  1409→        </div>
+  1410→      </div>
+  1411→      <h3 className="text-lg font-semibold text-slate-300 mb-2">
+  1412→        لا توجد رسائل
+  1413→      </h3>
+  1414→      <p className="text-sm text-muted-foreground text-center max-w-sm leading-relaxed">
+  1415→        صندوق الوارد فارغ. ستظهر الرسائل الجديدة هنا تلقائياً.
+  1416→      </p>
+  1417→    </div>
+  1418→  );
+  1419→}
+  1420→
+  1421→/* ------------------------------------------------------------------ */
+  1422→/*  Main component                                                     */
+  1423→/* ------------------------------------------------------------------ */
+  1424→// True after mock messages have been seeded once this page session; prevents
+  1425→// re-seeding after the user clears all data in Settings.
+  1426→let demoMessagesSeededThisSession = false;
+  1427→
+  1428→export default function MessagesSection() {
+  1429→  const {
+  1430→    messages,
+  1431→    setMessages,
+  1432→    addMessage,
+  1433→    deleteMessage,
+  1434→    addToTrash,
+  1435→    archiveMessage,
+  1436→    unarchiveMessage,
+  1437→    toggleMessageStar,
+  1438→    markMessageRead,
+  1439→  } = useAppStore();
+  1440→
+  1441→  const [filter, setFilter] = useState<FilterTab>('all');
+  1442→  const [search, setSearch] = useState('');
+  1443→  const [selectedId, setSelectedId] = useState<string | null>(null);
+  1444→  const [composeOpen, setComposeOpen] = useState(false);
+  1445→  const [composeInitialValues, setComposeInitialValues] = useState<ComposeInitialValues | undefined>(undefined);
+  1446→  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  1447→
+  1448→  const locale = useAppStore((s) => s.locale);
+  1449→  const startCall = useCallStore((s) => s.startCall);
+  1450→
+  1451→  /* Toast when a call ends (nice status note with duration) */
+  1452→  useEffect(() => {
+  1453→    const unsubscribe = useCallStore.subscribe((state, prev) => {
+  1454→      if (state.phase === 'ended' && prev.phase !== 'ended' && prev.activeCall) {
+  1455→        const label =
+  1456→          state.endedReason === 'declined'
+  1457→            ? t('messages.callDeclined', locale)
+  1458→            : t('messages.callEnded', locale);
+  1459→        toast.success(`${label} — ${formatCallDuration(state.endedDuration)}`);
+  1460→      }
+  1461→    });
+  1462→    return unsubscribe;
+  1463→  }, [locale]);
+  1464→
+  1465→  /* Start a call with the other party of a message */
+  1466→  const handleVoiceCall = useCallback(
+  1467→    (msg: Message) => {
+  1468→      const isCounterpartRecipient = msg.senderRole === 'admin';
+  1469→      startCall({
+  1470→        contactId: isCounterpartRecipient ? msg.recipientId : msg.senderId,
+  1471→        contactName: isCounterpartRecipient ? msg.recipientName : msg.senderName,
+  1472→        kind: 'voice',
+  1473→      });
+  1474→    },
+  1475→    [startCall],
+  1476→  );
+  1477→
+  1478→  const handleVideoCall = useCallback(
+  1479→    (msg: Message) => {
+  1480→      const isCounterpartRecipient = msg.senderRole === 'admin';
+  1481→      startCall({
+  1482→        contactId: isCounterpartRecipient ? msg.recipientId : msg.senderId,
+  1483→        contactName: isCounterpartRecipient ? msg.recipientName : msg.senderName,
+  1484→        kind: 'video',
+  1485→      });
+  1486→    },
+  1487→    [startCall],
+  1488→  );
+  1489→
+  1490→  /* Seed mock data on mount if store is empty — at most once per page
+  1491→     session so "clear all data" in Settings isn't undone on remount */
+  1492→  const initialized = useRef(false);
+  1493→  useEffect(() => {
+  1494→    if (!demoMessagesSeededThisSession && messages.length === 0) {
+  1495→      demoMessagesSeededThisSession = true;
+  1496→      initialized.current = true;
+  1497→      requestAnimationFrame(() => {
+  1498→        setMessages(MOCK_MESSAGES);
+  1499→      });
+  1500→    }
+  1501→  }, [messages.length, setMessages]);
+  1502→
+  1503→  /* Computed values */
+  1504→  const unreadCount = useMemo(
+  1505→    () => messages.filter((m) => !m.isRead).length,
+  1506→    [messages],
+  1507→  );
+  1508→
+  1509→  const sentToday = useMemo(() => {
+  1510→    const todayStart = new Date();
+  1511→    todayStart.setHours(0, 0, 0, 0);
+  1512→    return messages.filter((m) => {
+  1513→      const isSent = m.senderRole === 'admin';
+  1514→      return isSent && new Date(m.createdAt) >= todayStart;
+  1515→    }).length;
+  1516→  }, [messages]);
+  1517→
+  1518→  const filtered = useMemo(() => {
+  1519→    let result = messages;
+  1520→
+  1521→    // Filter by tab
+  1522→    switch (filter) {
+  1523→      case 'unread':
+  1524→        result = result.filter((m) => !m.isRead);
+  1525→        break;
+  1526→      case 'starred':
+  1527→        result = result.filter((m) => m.isStarred);
+  1528→        break;
+  1529→      case 'sent':
+  1530→        result = result.filter((m) => m.senderRole === 'admin');
+  1531→        break;
+  1532→      case 'archived':
+  1533→        result = result.filter((m) => m.isArchived);
+  1534→        break;
+  1535→    }
+  1536→
+  1537→    // Filter by search
+  1538→    if (search.trim()) {
+  1539→      const q = search.trim();
+  1540→      result = result.filter(
+  1541→        (m) =>
+  1542→          m.senderName.includes(q) ||
+  1543→          m.subject.includes(q) ||
+  1544→          m.content.includes(q) ||
+  1545→          m.recipientName.includes(q),
+  1546→      );
+  1547→    }
+  1548→
+  1549→    return result;
+  1550→  }, [messages, filter, search]);
+  1551→
+  1552→  const selectedMessage = useMemo(
+  1553→    () => messages.find((m) => m.id === selectedId) ?? null,
+  1554→    [messages, selectedId],
+  1555→  );
+  1556→
+  1557→  // Thread messages
+  1558→  const threadMessages = useMemo(() => {
+  1559→    if (!selectedMessage) return [];
+  1560→    const threadId = selectedMessage.parentId ?? selectedMessage.id;
+  1561→    return messages.filter(
+  1562→      (m) => m.parentId === threadId || m.id === threadId,
+  1563→    );
+  1564→  }, [messages, selectedMessage]);
+  1565→
+  1566→  /* Handlers */
+  1567→  const handleSelectMessage = useCallback(
+  1568→    (id: string) => {
+  1569→      setSelectedId(id);
+  1570→      setMobileShowDetail(true);
+  1571→      // Mark as read
+  1572→      const msg = messages.find((m) => m.id === id);
+  1573→      if (msg && !msg.isRead) {
+  1574→        markMessageRead(id);
+  1575→        toast.success('تم تحديد الرسالة كمقروءة');
+  1576→      }
+  1577→    },
+  1578→    [messages, markMessageRead],
+  1579→  );
+  1580→
+  1581→  const handleStarToggle = useCallback(
+  1582→    (e: React.MouseEvent, id: string) => {
+  1583→      e.stopPropagation();
+  1584→      toggleMessageStar(id);
+  1585→      const msg = messages.find((m) => m.id === id);
+  1586→      toast.success(msg?.isStarred ? 'تمت إزالة النجمة' : 'تم تمييز الرسالة بنجمة');
+  1587→    },
+  1588→    [toggleMessageStar, messages],
+  1589→  );
+  1590→
+  1591→  const handleDelete = useCallback(() => {
+  1592→    if (!selectedMessage) return;
+  1593→    addToTrash({
+  1594→      id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  1595→      itemType: 'message',
+  1596→      itemId: selectedMessage.id,
+  1597→      itemName: selectedMessage.subject,
+  1598→      deletedBy: 'المدير',
+  1599→      dataJson: JSON.stringify(selectedMessage),
+  1600→      restoredAt: null,
+  1601→      createdAt: new Date().toISOString(),
+  1602→    });
+  1603→    deleteMessage(selectedMessage.id);
+  1604→    setSelectedId(null);
+  1605→    setMobileShowDetail(false);
+  1606→    toast.success('تم حذف الرسالة');
+  1607→  }, [selectedMessage, deleteMessage, addToTrash]);
+  1608→
+  1609→  const handleArchive = useCallback(() => {
+  1610→    if (!selectedMessage) return;
+  1611→    if (selectedMessage.isArchived) {
+  1612→      unarchiveMessage(selectedMessage.id);
+  1613→      toast.success('تم إلغاء أرشفة الرسالة');
+  1614→    } else {
+  1615→      archiveMessage(selectedMessage.id);
+  1616→      toast.success('تم أرشفة الرسالة');
+  1617→    }
+  1618→    setSelectedId(null);
+  1619→    setMobileShowDetail(false);
+  1620→  }, [selectedMessage, archiveMessage, unarchiveMessage]);
+  1621→
+  1622→  const handleForward = useCallback(() => {
+  1623→    if (!selectedMessage) return;
+  1624→    setComposeInitialValues({
+  1625→      subject: `إعادة توجيه: ${selectedMessage.subject}`,
+  1626→      content: `--- رسالة مُعاد توجيهها ---\n\n${selectedMessage.content}`,
+  1627→      priority: selectedMessage.priority,
+  1628→    });
+  1629→    setComposeOpen(true);
+  1630→  }, [selectedMessage]);
+  1631→
+  1632→  const handleReplyViaDialog = useCallback(() => {
+  1633→    if (!selectedMessage) return;
+  1634→    setComposeInitialValues({
+  1635→      recipientId: selectedMessage.senderId,
+  1636→      recipientName: selectedMessage.senderName,
+  1637→      recipientRole: selectedMessage.senderRole,
+  1638→      subject: `رد: ${selectedMessage.subject}`,
+  1639→      priority: 'normal',
+  1640→    });
+  1641→    setComposeOpen(true);
+  1642→  }, [selectedMessage]);
+  1643→
+  1644→  const handleReply = useCallback(
+  1645→    (content: string) => {
+  1646→      if (!selectedMessage) return;
+  1647→      const newMessage: Message = {
+  1648→        id: `msg_${Date.now()}`,
+  1649→        senderId: 'admin',
+  1650→        senderName: 'المدير',
+  1651→        senderRole: 'admin',
+  1652→        recipientId: selectedMessage.senderId,
+  1653→        recipientName: selectedMessage.senderName,
+  1654→        recipientRole: selectedMessage.senderRole,
+  1655→        subject: selectedMessage.subject,
+  1656→        content,
+  1657→        isRead: true,
+  1658→        isStarred: false,
+  1659→        isArchived: false,
+  1660→        hasAttachment: false,
+  1661→        priority: 'normal',
+  1662→        parentId: selectedMessage.parentId ?? selectedMessage.id,
+  1663→        createdAt: new Date().toISOString(),
+  1664→      };
+  1665→      addMessage(newMessage);
+  1666→      toast.success('تم إرسال الرد بنجاح');
+  1667→    },
+  1668→    [selectedMessage, addMessage],
+  1669→  );
+  1670→
+  1671→  const handleComposeSend = useCallback(
+  1672→    (data: {
+  1673→      recipientId: string;
+  1674→      recipientName: string;
+  1675→      recipientRole: Message['recipientRole'];
+  1676→      subject: string;
+  1677→      content: string;
+  1678→      priority: Message['priority'];
+  1679→    }) => {
+  1680→      const newMessage: Message = {
+  1681→        id: `msg_${Date.now()}`,
+  1682→        senderId: 'admin',
+  1683→        senderName: 'المدير',
+  1684→        senderRole: 'admin',
+  1685→        recipientId: data.recipientId,
+  1686→        recipientName: data.recipientName,
+  1687→        recipientRole: data.recipientRole,
+  1688→        subject: data.subject,
+  1689→        content: data.content,
+  1690→        isRead: true,
+  1691→        isStarred: false,
+  1692→        isArchived: false,
+  1693→        hasAttachment: false,
+  1694→        priority: data.priority,
+  1695→        parentId: null,
+  1696→        createdAt: new Date().toISOString(),
+  1697→      };
+  1698→      addMessage(newMessage);
+  1699→      toast.success('تم إرسال الرسالة بنجاح');
+  1700→    },
+  1701→    [addMessage],
+  1702→  );
+  1703→
+  1704→  const filterLabel =
+  1705→    filter !== 'all'
+  1706→      ? FILTER_TABS.find((f) => f.value === filter)?.label ?? null
+  1707→      : null;
+  1708→
+  1709→  return (
+  1710→    <div className="flex flex-col gap-6" dir="rtl">
+  1711→      {/* ── Page header ── */}
+  1712→      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+  1713→        <div className="flex items-center gap-3">
+  1714→          <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-[#D4A574]/10">
+  1715→            <MessageSquare className="h-5 w-5 text-[#D4A574]" />
+  1716→          </div>
+  1717→          <div>
+  1718→            <h1 className="text-2xl font-bold text-white tracking-tight sm:text-3xl flex items-center gap-3">
+  1719→              الرسائل
+  1720→              {unreadCount > 0 && (
+  1721→                <Badge className="bg-[#D4A574] text-white hover:bg-[#D4A574]/90 text-sm px-2.5 py-0.5 rounded-full font-semibold tabular-nums">
+  1722→                  {unreadCount} جديد
+  1723→                </Badge>
+  1724→              )}
+  1725→            </h1>
+  1726→            <p className="mt-0.5 text-sm text-muted-foreground">
+  1727→              التواصل مع أولياء الأمور والمعلمين
+  1728→            </p>
+  1729→          </div>
+  1730→        </div>
+  1731→
+  1732→        <Button
+  1733→          onClick={() => setComposeOpen(true)}
+  1734→          className="gap-2 rounded-lg text-white font-medium"
+  1735→          style={{
+  1736→            background: 'linear-gradient(135deg, #D4A574 0%, #B07D4F 100%)',
+  1737→            boxShadow: '0 4px 20px rgba(212, 165, 116, 0.3)',
+  1738→          }}
+  1739→        >
+  1740→          <Plus className="h-4 w-4" />
+  1741→          رسالة جديدة
+  1742→        </Button>
+  1743→      </div>
+  1744→
+  1745→      {/* ── Stats row ── */}
+  1746→      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 stagger-grid">
+  1747→        <StatsCard
+  1748→          icon={Mail}
+  1749→          label="الرسائل غير المقروءة"
+  1750→          value={unreadCount}
+  1751→          glowColor="#D4A574"
+  1752→        />
+  1753→        <StatsCard
+  1754→          icon={Send}
+  1755→          label="الرسائل المرسلة اليوم"
+  1756→          value={sentToday}
+  1757→          glowColor="#34d399"
+  1758→        />
+  1759→        <StatsCard
+  1760→          icon={Clock}
+  1761→          label="متوسط وقت الرد"
+  1762→          value="2.5 ساعة"
+  1763→          subtext="أسرع من المتوسط"
+  1764→          glowColor="#38bdf8"
+  1765→        />
+  1766→      </div>
+  1767→
+  1768→      {/* ── Two-panel layout ── */}
+  1769→      <div className="flex flex-col lg:flex-row gap-4 min-h-[600px]">
+  1770→        {/* Left panel – Inbox (40%) */}
+  1771→        <div
+  1772→          className="w-full lg:w-[40%] flex flex-col rounded-xl overflow-hidden"
+  1773→          style={{
+  1774→            backgroundColor: '#141419',
+  1775→            border: '1px solid rgba(255,255,255,0.06)',
+  1776→          }}
+  1777→        >
+  1778→          {/* Filter tabs */}
+  1779→          <div className="flex-shrink-0 p-3 space-y-3">
+  1780→            <div
+  1781→              className="flex items-center gap-1.5 rounded-xl p-1.5 overflow-x-auto"
+  1782→              style={{
+  1783→                backgroundColor: '#1A1A24',
+  1784→                border: '1px solid rgba(255,255,255,0.04)',
+  1785→              }}
+  1786→            >
+  1787→              {FILTER_TABS.map((tab) => {
+  1788→                const isActive = filter === tab.value;
+  1789→                return (
+  1790→                  <button
+  1791→                    key={tab.value}
+  1792→                    onClick={() => setFilter(tab.value)}
+  1793→                    className={cn(
+  1794→                      'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 whitespace-nowrap',
+  1795→                      isActive
+  1796→                        ? 'bg-[#D4A574] text-white shadow-[0_2px_12px_rgba(212,165,116,0.3)]'
+  1797→                        : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200',
+  1798→                    )}
+  1799→                  >
+  1800→                    {tab.label}
+  1801→                    {tab.value === 'unread' && unreadCount > 0 && (
+  1802→                      <span className="flex items-center justify-center h-4 min-w-[16px] rounded-full bg-white/20 text-[10px] px-1 tabular-nums">
+  1803→                        {unreadCount}
+  1804→                      </span>
+  1805→                    )}
+  1806→                  </button>
+  1807→                );
+  1808→              })}
+  1809→            </div>
+  1810→
+  1811→            {/* Search */}
+  1812→            <div className="relative">
+  1813→              <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 pointer-events-none" />
+  1814→              <Input
+  1815→                value={search}
+  1816→                onChange={(e) => setSearch(e.target.value)}
+  1817→                placeholder="بحث في الرسائل..."
+  1818→                className="pr-9 rounded-lg text-sm bg-white/[0.03] border-white/[0.06] text-white placeholder:text-slate-600 focus-visible:ring-[#D4A574]/30 focus-visible:border-[#D4A574]/20 h-9"
+  1819→              />
+  1820→              {search && (
+  1821→                <button
+  1822→                  onClick={() => setSearch('')}
+  1823→                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+  1824→                >
+  1825→                  <X className="h-3.5 w-3.5" />
+  1826→                </button>
+  1827→              )}
+  1828→            </div>
+  1829→          </div>
+  1830→
+  1831→          {/* Message list */}
+  1832→          <div className="flex-1 overflow-y-auto p-3 pt-0 space-y-1.5 sidebar-scroll">
+  1833→            {filtered.length > 0 ? (
+  1834→              filtered.map((msg, idx) => (
+  1835→                <MessageListItem
+  1836→                  key={msg.id}
+  1837→                  message={msg}
+  1838→                  isSelected={selectedId === msg.id}
+  1839→                  onSelect={() => handleSelectMessage(msg.id)}
+  1840→                  onStarToggle={(e) => handleStarToggle(e, msg.id)}
+  1841→                  onVoiceCall={() => handleVoiceCall(msg)}
+  1842→                  onVideoCall={() => handleVideoCall(msg)}
+  1843→                  staggerIndex={idx}
+  1844→                />
+  1845→              ))
+  1846→            ) : (
+  1847→              <EmptyInboxState />
+  1848→            )}
+  1849→          </div>
+  1850→        </div>
+  1851→
+  1852→        {/* Right panel – Detail (60%) */}
+  1853→        <div
+  1854→          className="w-full lg:w-[60%] flex flex-col rounded-xl overflow-hidden"
+  1855→          style={{
+  1856→            backgroundColor: '#1A1A24',
+  1857→            border: '1px solid rgba(255,255,255,0.06)',
+  1858→          }}
+  1859→        >
+  1860→          {/* Mobile back button */}
+  1861→          <div className="lg:hidden flex-shrink-0 border-b border-white/[0.06]">
+  1862→            <button
+  1863→              onClick={() => {
+  1864→                setMobileShowDetail(false);
+  1865→                setSelectedId(null);
+  1866→              }}
+  1867→              className="flex items-center gap-2 px-4 py-3 text-sm text-slate-400 hover:text-white transition-colors"
+  1868→            >
+  1869→              <X className="h-4 w-4" />
+  1870→              العودة للرسائل
+  1871→            </button>
+  1872→          </div>
+  1873→
+  1874→          {selectedMessage && (mobileShowDetail || typeof window === 'undefined') ? (
+  1875→            <MessageDetail
+  1876→              message={selectedMessage}
+  1877→              threadMessages={threadMessages}
+  1878→              onReply={handleReply}
+  1879→              onDelete={handleDelete}
+  1880→              onArchive={handleArchive}
+  1881→              onForward={handleForward}
+  1882→              onReplyViaDialog={handleReplyViaDialog}
+  1883→              onVoiceCall={() => handleVoiceCall(selectedMessage)}
+  1884→              onVideoCall={() => handleVideoCall(selectedMessage)}
+  1885→              onStarToggle={() => {
+  1886→                if (selectedMessage) {
+  1887→                  toggleMessageStar(selectedMessage.id);
+  1888→                  toast.success(
+  1889→                    selectedMessage.isStarred
+  1890→                      ? 'تمت إزالة النجمة'
+  1891→                      : 'تم تمييز الرسالة بنجمة',
+  1892→                  );
+  1893→                }
+  1894→              }}
+  1895→            />
+  1896→          ) : (
+  1897→            <div className={mobileShowDetail ? 'hidden lg:flex' : 'flex'} style={{ display: 'flex' }}>
+  1898→              <EmptyDetailState />
+  1899→            </div>
+  1900→          )}
+  1901→        </div>
+  1902→      </div>
+  1903→
+  1904→      {/* Compose dialog */}
+  1905→      <ComposeDialog
+  1906→        key={composeOpen ? (composeInitialValues ? `fwd-${composeInitialValues.subject}` : 'new') : 'closed'}
+  1907→        open={composeOpen}
+  1908→        onOpenChange={(val) => {
+  1909→          setComposeOpen(val);
+  1910→          if (!val) setComposeInitialValues(undefined);
+  1911→        }}
+  1912→        onSend={handleComposeSend}
+  1913→        initialValues={composeInitialValues}
+  1914→      />
+  1915→
+  1916→      {/* Voice / video call overlay (simulated) */}
+  1917→      <CallOverlay />
+  1918→    </div>
+  1919→  );
+  1920→}
+  1921→

@@ -1,0 +1,902 @@
+     1→'use client';
+     2→
+     3→import { useState, useRef, useEffect, useCallback } from 'react';
+     4→import {
+     5→  FileText,
+     6→  GraduationCap,
+     7→  ClipboardCheck,
+     8→  BarChart3,
+     9→  Megaphone,
+    10→  BookOpen,
+    11→  FileBarChart,
+    12→  Download,
+    13→  Printer,
+    14→  FileDown,
+    15→  ChevronDown,
+    16→  Loader2,
+    17→  CalendarDays,
+    18→  X,
+    19→  Clock,
+    20→  Filter,
+    21→  Sparkles,
+    22→  TrendingUp,
+    23→  Eye,
+    24→  Trash2,
+    25→  ArrowLeft,
+    26→  Plus,
+    27→} from 'lucide-react';
+    28→import { useAppStore } from '@/lib/store';
+    29→import { cn } from '@/lib/utils';
+    30→import { toast } from 'sonner';
+    31→import { exportToCSV, formatCsvDate } from '@/lib/csv-export';
+    32→import { Button } from '@/components/ui/button';
+    33→import { Badge } from '@/components/ui/badge';
+    34→import { Input } from '@/components/ui/input';
+    35→import SectionCard from './section-card';
+    36→import {
+    37→  Dialog,
+    38→  DialogContent,
+    39→  DialogDescription,
+    40→  DialogFooter,
+    41→  DialogHeader,
+    42→  DialogTitle,
+    43→} from '@/components/ui/dialog';
+    44→import {
+    45→  AlertDialog,
+    46→  AlertDialogAction,
+    47→  AlertDialogCancel,
+    48→  AlertDialogContent,
+    49→  AlertDialogDescription,
+    50→  AlertDialogFooter,
+    51→  AlertDialogHeader,
+    52→  AlertDialogTitle,
+    53→} from '@/components/ui/alert-dialog';
+    54→
+    55→// ---------------------------------------------------------------------------
+    56→// Types
+    57→// ---------------------------------------------------------------------------
+    58→
+    59→type ReportType =
+    60→  | 'students'
+    61→  | 'teachers'
+    62→  | 'attendance'
+    63→  | 'grades'
+    64→  | 'announcements'
+    65→  | 'comprehensive';
+    66→
+    67→interface ReportCategory {
+    68→  id: ReportType;
+    69→  title: string;
+    70→  description: string;
+    71→  icon: React.ElementType;
+    72→  gradientFrom: string;
+    73→  gradientTo: string;
+    74→}
+    75→
+    76→interface GeneratedReport {
+    77→  id: string;
+    78→  title: string;
+    79→  type: ReportType;
+    80→  generatedAt: string;
+    81→  dateRange: { from: string; to: string };
+    82→  rowCount: number;
+    83→  summaryStats: { label: string; value: string | number; color: string }[];
+    84→  tableHeaders: string[];
+    85→  tableData: string[][];
+    86→  chartData: { label: string; value: number; color: string }[];
+    87→  chartType: 'bar' | 'donut';
+    88→  trendData?: { label: string; value: number }[];
+    89→}
+    90→
+    91→interface ReportFilter {
+    92→  classFilter: string;
+    93→  statusFilter: string;
+    94→  subjectFilter: string;
+    95→  termFilter: string;
+    96→  categoryFilter: string;
+    97→  priorityFilter: string;
+    98→}
+    99→
+   100→// ---------------------------------------------------------------------------
+   101→// Report categories definition
+   102→// ---------------------------------------------------------------------------
+   103→
+   104→const REPORT_CATEGORIES: ReportCategory[] = [
+   105→  {
+   106→    id: 'students',
+   107→    title: 'تقرير الطلاب',
+   108→    description: 'تقرير شامل عن الطلاب يتضمن التوزيع حسب الصفوف والحالات',
+   109→    icon: FileText,
+   110→    gradientFrom: '#10b981',
+   111→    gradientTo: '#34d399',
+   112→  },
+   113→  {
+   114→    id: 'teachers',
+   115→    title: 'تقرير المعلمين',
+   116→    description: 'تقرير تفصيلي عن المعلمين حسب المواد والصلاحيات',
+   117→    icon: GraduationCap,
+   118→    gradientFrom: '#0ea5e9',
+   119→    gradientTo: '#38bdf8',
+   120→  },
+   121→  {
+   122→    id: 'attendance',
+   123→    title: 'تقرير الحضور',
+   124→    description: 'إحصائيات الحضور والغياب مقارنة بين الفصول',
+   125→    icon: ClipboardCheck,
+   126→    gradientFrom: '#f59e0b',
+   127→    gradientTo: '#fbbf24',
+   128→  },
+   129→  {
+   130→    id: 'grades',
+   131→    title: 'تقرير الدرجات',
+   132→    description: 'تحليل أداء الطلاب ومتوسطات الدرجات حسب المادة',
+   133→    icon: BarChart3,
+   134→    gradientFrom: '#8b5cf6',
+   135→    gradientTo: '#a78bfa',
+   136→  },
+   137→  {
+   138→    id: 'announcements',
+   139→    title: 'تقرير الإعلانات',
+   140→    description: 'توزيع الإعلانات حسب الفئات والأولويات',
+   141→    icon: Megaphone,
+   142→    gradientFrom: '#ec4899',
+   143→    gradientTo: '#f472b6',
+   144→  },
+   145→  {
+   146→    id: 'comprehensive',
+   147→    title: 'تقرير شامل',
+   148→    description: 'تقرير متكامل يجمع جميع البيانات والإحصائيات',
+   149→    icon: BookOpen,
+   150→    gradientFrom: '#D4A574',
+   151→    gradientTo: '#E8C9A8',
+   152→  },
+   153→];
+   154→
+   155→const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+   156→  students: 'الطلاب',
+   157→  teachers: 'المعلمين',
+   158→  attendance: 'الحضور',
+   159→  grades: 'الدرجات',
+   160→  announcements: 'الإعلانات',
+   161→  comprehensive: 'شامل',
+   162→};
+   163→
+   164→const STATUS_MAP: Record<string, string> = {
+   165→  active: 'نشط',
+   166→  inactive: 'غير نشط',
+   167→  graduated: 'متخرّج',
+   168→  present: 'حاضر',
+   169→  absent: 'غائب',
+   170→  late: 'متأخر',
+   171→  excused: 'مستأذن',
+   172→};
+   173→
+   174→// ---------------------------------------------------------------------------
+   175→// Helper: mock data seed with useRef guard
+   176→// ---------------------------------------------------------------------------
+   177→
+   178→function useMockReportData() {
+   179→  const seeded = useRef(false);
+   180→  const recentReports = useRef<GeneratedReport[]>([]);
+   181→
+   182→  if (!seeded.current) {
+   183→    seeded.current = true;
+   184→    recentReports.current = [
+   185→      {
+   186→        id: 'r1',
+   187→        title: 'تقرير الطلاب - الأسبوع الأول',
+   188→        type: 'students',
+   189→        generatedAt: new Date(Date.now() - 86400000).toISOString(),
+   190→        dateRange: {
+   191→          from: new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0],
+   192→          to: new Date().toISOString().split('T')[0],
+   193→        },
+   194→        rowCount: 120,
+   195→        summaryStats: [
+   196→          { label: 'إجمالي الطلاب', value: 120, color: '#D4A574' },
+   197→          { label: 'نشط', value: 92, color: '#10b981' },
+   198→          { label: 'غير نشط', value: 18, color: '#f59e0b' },
+   199→          { label: 'متخرّج', value: 10, color: '#0ea5e9' },
+   200→        ],
+   201→        tableHeaders: ['الصف', 'عدد الطلاب', 'نشط', 'غير نشط', 'متخرّج'],
+   202→        tableData: [
+   203→          ['الصف الأول - أ', '22', '18', '3', '1'],
+   204→          ['الصف الأول - ب', '20', '16', '3', '1'],
+   205→          ['الصف الثاني - أ', '25', '20', '3', '2'],
+   206→          ['الصف الثاني - ب', '18', '14', '2', '2'],
+   207→          ['الصف الثالث - أ', '20', '14', '4', '2'],
+   208→          ['الصف الثالث - ب', '15', '10', '3', '2'],
+   209→        ],
+   210→        chartData: [
+   211→          { label: 'نشط', value: 92, color: '#10b981' },
+   212→          { label: 'غير نشط', value: 18, color: '#f59e0b' },
+   213→          { label: 'متخرّج', value: 10, color: '#0ea5e9' },
+   214→        ],
+   215→        chartType: 'donut',
+   216→      },
+   217→      {
+   218→        id: 'r2',
+   219→        title: 'تقرير الحضور - شهري',
+   220→        type: 'attendance',
+   221→        generatedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+   222→        dateRange: {
+   223→          from: new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0],
+   224→          to: new Date().toISOString().split('T')[0],
+   225→        },
+   226→        rowCount: 85,
+   227→        summaryStats: [
+   228→          { label: 'نسبة الحضور', value: '94%', color: '#10b981' },
+   229→          { label: 'حاضر', value: 1128, color: '#10b981' },
+   230→          { label: 'غائب', value: 48, color: '#ef4444' },
+   231→          { label: 'متأخر', value: 36, color: '#f59e0b' },
+   232→        ],
+   233→        tableHeaders: ['الصف', 'نسبة الحضور', 'حاضر', 'غائب', 'متأخر', 'مستأذن'],
+   234→        tableData: [
+   235→          ['الصف الأول - أ', '96%', '211', '5', '3', '1'],
+   236→          ['الصف الأول - ب', '92%', '184', '12', '3', '1'],
+   237→          ['الصف الثاني - أ', '95%', '238', '8', '4', '0'],
+   238→          ['الصف الثاني - ب', '90%', '162', '13', '4', '1'],
+   239→          ['الصف الثالث - أ', '93%', '186', '7', '6', '1'],
+   240→          ['الصف الثالث - ب', '88%', '132', '11', '5', '2'],
+   241→        ],
+   242→        chartData: [
+   243→          { label: '١-أ', value: 96, color: '#10b981' },
+   244→          { label: '١-ب', value: 92, color: '#0ea5e9' },
+   245→          { label: '٢-أ', value: 95, color: '#8b5cf6' },
+   246→          { label: '٢-ب', value: 90, color: '#f59e0b' },
+   247→          { label: '٣-أ', value: 93, color: '#ec4899' },
+   248→          { label: '٣-ب', value: 88, color: '#f97316' },
+   249→        ],
+   250→        chartType: 'bar',
+   251→        trendData: [
+   252→          { label: 'الأسبوع ١', value: 93 },
+   253→          { label: 'الأسبوع ٢', value: 95 },
+   254→          { label: 'الأسبوع ٣', value: 91 },
+   255→          { label: 'الأسبوع ٤', value: 94 },
+   256→        ],
+   257→      },
+   258→      {
+   259→        id: 'r3',
+   260→        title: 'تقرير الدرجات - الفصل الدراسي الأول',
+   261→        type: 'grades',
+   262→        generatedAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+   263→        dateRange: {
+   264→          from: new Date(Date.now() - 90 * 86400000).toISOString().split('T')[0],
+   265→          to: new Date().toISOString().split('T')[0],
+   266→        },
+   267→        rowCount: 65,
+   268→        summaryStats: [
+   269→          { label: 'المتوسط العام', value: '76.5%', color: '#D4A574' },
+   270→          { label: 'ممتاز (90+)', value: 18, color: '#10b981' },
+   271→          { label: 'جيد جداً', value: 32, color: '#0ea5e9' },
+   272→          { label: 'مقبول', value: 15, color: '#f59e0b' },
+   273→        ],
+   274→        tableHeaders: ['المادة', 'المتوسط', 'أعلى درجة', 'أدنى درجة', 'عدد الطلاب'],
+   275→        tableData: [
+   276→          ['الرياضيات', '74%', '98%', '32%', '120'],
+   277→          ['العلوم', '78%', '97%', '45%', '120'],
+   278→          ['اللغة العربية', '82%', '100%', '50%', '120'],
+   279→          ['اللغة الإنجليزية', '71%', '95%', '28%', '120'],
+   280→          ['التربية الإسلامية', '85%', '100%', '55%', '120'],
+   281→          ['الاجتماعيات', '76%', '96%', '38%', '120'],
+   282→        ],
+   283→        chartData: [
+   284→          { label: 'رياضيات', value: 74, color: '#f59e0b' },
+   285→          { label: 'علوم', value: 78, color: '#10b981' },
+   286→          { label: 'عربي', value: 82, color: '#0ea5e9' },
+   287→          { label: 'إنجليزي', value: 71, color: '#8b5cf6' },
+   288→          { label: 'إسلامية', value: 85, color: '#D4A574' },
+   289→          { label: 'اجتماعيات', value: 76, color: '#ec4899' },
+   290→        ],
+   291→        chartType: 'bar',
+   292→      },
+   293→    ];
+   294→  }
+   295→
+   296→  return recentReports.current;
+   297→}
+   298→
+   299→// ---------------------------------------------------------------------------
+   300→// SVG Chart Components
+   301→// ---------------------------------------------------------------------------
+   302→
+   303→function ReportBarChart({
+   304→  data,
+   305→  height = 180,
+   306→}: {
+   307→  data: { label: string; value: number; color: string }[];
+   308→  height?: number;
+   309→}) {
+   310→  const maxValue = Math.max(...data.map((d) => d.value), 1);
+   311→  const barWidth = Math.min(40, Math.max(16, 200 / data.length));
+   312→  const gap = Math.max(4, (200 - barWidth * data.length) / (data.length + 1));
+   313→
+   314→  return (
+   315→    <svg
+   316→      viewBox={`0 0 200 ${height + 30}`}
+   317→      width="100%"
+   318→      height={height + 30}
+   319→      preserveAspectRatio="xMidYMid meet"
+   320→    >
+   321→      {/* Grid lines */}
+   322→      {[0, 25, 50, 75, 100].map((pct) => {
+   323→        const y = height - (pct / 100) * height + 5;
+   324→        return (
+   325→          <g key={pct}>
+   326→            <line
+   327→              x1="25"
+   328→              y1={y}
+   329→              x2="195"
+   330→              y2={y}
+   331→              stroke="rgba(255,255,255,0.05)"
+   332→              strokeDasharray="4 3"
+   333→            />
+   334→            <text
+   335→              x="20"
+   336→              y={y + 3}
+   337→              textAnchor="end"
+   338→              fill="rgba(255,255,255,0.25)"
+   339→              fontSize="7"
+   340→            >
+   341→              {pct}%
+   342→            </text>
+   343→          </g>
+   344→        );
+   345→      })}
+   346→
+   347→      {/* Bars */}
+   348→      {data.map((item, i) => {
+   349→        const barHeight = (item.value / maxValue) * height;
+   350→        const x = 30 + i * (barWidth + gap);
+   351→        const y = height - barHeight + 5;
+   352→
+   353→        return (
+   354→          <g key={item.label}>
+   355→            {/* Bar gradient */}
+   356→            <defs>
+   357→              <linearGradient id={`bar-grad-${i}`} x1="0" y1="0" x2="0" y2="1">
+   358→                <stop offset="0%" stopColor={item.color} stopOpacity="1" />
+   359→                <stop offset="100%" stopColor={item.color} stopOpacity="0.4" />
+   360→              </linearGradient>
+   361→            </defs>
+   362→            {/* Bar */}
+   363→            <rect
+   364→              x={x}
+   365→              y={y}
+   366→              width={barWidth}
+   367→              height={barHeight}
+   368→              rx="3"
+   369→              fill={`url(#bar-grad-${i})`}
+   370→              className="transition-all duration-700"
+   371→              style={{ animationDelay: `${i * 80}ms` }}
+   372→            />
+   373→            {/* Value on top */}
+   374→            <text
+   375→              x={x + barWidth / 2}
+   376→              y={y - 4}
+   377→              textAnchor="middle"
+   378→              fill="white"
+   379→              fontSize="8"
+   380→              fontWeight="600"
+   381→            >
+   382→              {item.value}
+   383→            </text>
+   384→            {/* Label below */}
+   385→            <text
+   386→              x={x + barWidth / 2}
+   387→              y={height + 22}
+   388→              textAnchor="middle"
+   389→              fill="rgba(255,255,255,0.4)"
+   390→              fontSize="7"
+   391→            >
+   392→              {item.label}
+   393→            </text>
+   394→          </g>
+   395→        );
+   396→      })}
+   397→    </svg>
+   398→  );
+   399→}
+   400→
+   401→function ReportDonutChart({
+   402→  data,
+   403→  size = 160,
+   404→}: {
+   405→  data: { label: string; value: number; color: string }[];
+   406→  size?: number;
+   407→}) {
+   408→  const total = data.reduce((sum, d) => sum + d.value, 0);
+   409→  const strokeWidth = 24;
+   410→  const radius = (size - strokeWidth) / 2;
+   411→  const circumference = 2 * Math.PI * radius;
+   412→  const center = size / 2;
+   413→
+   414→  // Compute segment offsets immutably (guard against an all-zero dataset
+   415→  // which would produce NaN stroke-dasharray values)
+   416→  const segments = total > 0
+   417→    ? data.reduce(
+   418→    (acc, item) => {
+   419→      const pct = item.value / total;
+   420→      const dashLength = pct * circumference;
+   421→      const gapSize = 2; // small gap between segments
+   422→      const offset = acc.accumulated;
+   423→      return {
+   424→        segments: [
+   425→          ...acc.segments,
+   426→          { ...item, dashLength, gapSize, offset },
+   427→        ],
+   428→        accumulated: offset + dashLength + gapSize,
+   429→      };
+   430→    },
+   431→    { segments: [] as { label: string; value: number; color: string; dashLength: number; gapSize: number; offset: number }[], accumulated: 0 },
+   432→  ).segments
+   433→    : [];
+   434→
+   435→  return (
+   436→    <div className="flex flex-col items-center">
+   437→      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+   438→        {segments.map((seg, i) => (
+   439→          <circle
+   440→            key={seg.label}
+   441→            cx={center}
+   442→            cy={center}
+   443→            r={radius}
+   444→            fill="none"
+   445→            stroke={seg.color}
+   446→            strokeWidth={strokeWidth}
+   447→            strokeDasharray={`${seg.dashLength} ${circumference - seg.dashLength}`}
+   448→            strokeDashoffset={-seg.offset}
+   449→            strokeLinecap="round"
+   450→            className="transition-all duration-700"
+   451→            style={{ animationDelay: `${i * 100}ms` }}
+   452→          />
+   453→        ))}
+   454→        {/* Center text */}
+   455→        <text
+   456→          x={center}
+   457→          y={center - 6}
+   458→          textAnchor="middle"
+   459→          fill="white"
+   460→          fontSize="20"
+   461→          fontWeight="700"
+   462→        >
+   463→          {total}
+   464→        </text>
+   465→        <text
+   466→          x={center}
+   467→          y={center + 12}
+   468→          textAnchor="middle"
+   469→          fill="rgba(255,255,255,0.4)"
+   470→          fontSize="10"
+   471→        >
+   472→          إجمالي
+   473→        </text>
+   474→      </svg>
+   475→      {/* Legend */}
+   476→      <div className="flex flex-wrap items-center justify-center gap-3 mt-3">
+   477→        {data.map((item) => (
+   478→          <div key={item.label} className="flex items-center gap-1.5">
+   479→            <span
+   480→              className="h-2 w-2 rounded-full"
+   481→              style={{ backgroundColor: item.color }}
+   482→            />
+   483→            <span className="text-[10px] text-slate-400">
+   484→              {item.label} ({item.value})
+   485→            </span>
+   486→          </div>
+   487→        ))}
+   488→      </div>
+   489→    </div>
+   490→  );
+   491→}
+   492→
+   493→function ReportTrendChart({
+   494→  data,
+   495→  height = 80,
+   496→  width = 300,
+   497→}: {
+   498→  data: { label: string; value: number }[];
+   499→  height?: number;
+   500→  width?: number;
+   501→}) {
+   502→  const maxValue = Math.max(...data.map((d) => d.value), 1);
+   503→  const minValue = Math.min(...data.map((d) => d.value), 0);
+   504→  const range = maxValue - minValue || 1;
+   505→  const padding = { top: 10, bottom: 20, left: 30, right: 10 };
+   506→  const chartW = width - padding.left - padding.right;
+   507→  const chartH = height - padding.top - padding.bottom;
+   508→
+   509→  const points = data.map((d, i) => ({
+   510→    x: padding.left + (i / Math.max(data.length - 1, 1)) * chartW,
+   511→    y: padding.top + chartH - ((d.value - minValue) / range) * chartH,
+   512→    label: d.label,
+   513→    value: d.value,
+   514→  }));
+   515→
+   516→  const linePath =
+   517→    points.length > 1
+   518→      ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+   519→      : '';
+   520→
+   521→  const areaPath =
+   522→    points.length > 1
+   523→      ? `${linePath} L ${points[points.length - 1].x} ${padding.top + chartH} L ${points[0].x} ${padding.top + chartH} Z`
+   524→      : '';
+   525→
+   526→  return (
+   527→    <svg
+   528→      viewBox={`0 0 ${width} ${height}`}
+   529→      width="100%"
+   530→      height={height}
+   531→      preserveAspectRatio="xMidYMid meet"
+   532→    >
+   533→      <defs>
+   534→        <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
+   535→          <stop offset="0%" stopColor="#D4A574" stopOpacity="0.3" />
+   536→          <stop offset="100%" stopColor="#D4A574" stopOpacity="0" />
+   537→        </linearGradient>
+   538→      </defs>
+   539→
+   540→      {/* Grid */}
+   541→      {[0, 1, 2, 3].map((i) => {
+   542→        const y = padding.top + (i / 3) * chartH;
+   543→        return (
+   544→          <line
+   545→            key={i}
+   546→            x1={padding.left}
+   547→            y1={y}
+   548→            x2={width - padding.right}
+   549→            y2={y}
+   550→            stroke="rgba(255,255,255,0.04)"
+   551→            strokeDasharray="3 3"
+   552→          />
+   553→        );
+   554→      })}
+   555→
+   556→      {/* Area */}
+   557→      {areaPath && <path d={areaPath} fill="url(#trend-fill)" />}
+   558→
+   559→      {/* Line */}
+   560→      {linePath && (
+   561→        <path
+   562→          d={linePath}
+   563→          fill="none"
+   564→          stroke="#D4A574"
+   565→          strokeWidth="2"
+   566→          strokeLinecap="round"
+   567→          strokeLinejoin="round"
+   568→        />
+   569→      )}
+   570→
+   571→      {/* Dots & labels */}
+   572→      {points.map((p) => (
+   573→        <g key={p.label}>
+   574→          <circle cx={p.x} cy={p.y} r="3" fill="#D4A574" stroke="#1A1A24" strokeWidth="1.5" />
+   575→          <text
+   576→            x={p.x}
+   577→            y={p.y - 8}
+   578→            textAnchor="middle"
+   579→            fill="rgba(255,255,255,0.7)"
+   580→            fontSize="7"
+   581→            fontWeight="600"
+   582→          >
+   583→            {p.value}%
+   584→          </text>
+   585→          <text
+   586→            x={p.x}
+   587→            y={height - 4}
+   588→            textAnchor="middle"
+   589→            fill="rgba(255,255,255,0.3)"
+   590→            fontSize="7"
+   591→          >
+   592→            {p.label}
+   593→          </text>
+   594→        </g>
+   595→      ))}
+   596→    </svg>
+   597→  );
+   598→}
+   599→
+   600→// ---------------------------------------------------------------------------
+   601→// Animated Counter
+   602→// ---------------------------------------------------------------------------
+   603→
+   604→function AnimatedCounter({ target, duration = 800 }: { target: number; duration?: number }) {
+   605→  const [count, setCount] = useState(0);
+   606→  const rafRef = useRef(0);
+   607→
+   608→  useEffect(() => {
+   609→    const start = performance.now();
+   610→    const animate = (now: number) => {
+   611→      const elapsed = now - start;
+   612→      const progress = Math.min(elapsed / duration, 1);
+   613→      // Ease out cubic
+   614→      const eased = 1 - Math.pow(1 - progress, 3);
+   615→      setCount(Math.round(eased * target));
+   616→      if (progress < 1) {
+   617→        rafRef.current = requestAnimationFrame(animate);
+   618→      }
+   619→    };
+   620→    rafRef.current = requestAnimationFrame(animate);
+   621→    return () => cancelAnimationFrame(rafRef.current);
+   622→  }, [target, duration]);
+   623→
+   624→  return <span className="tabular-nums">{count}</span>;
+   625→}
+   626→
+   627→// ---------------------------------------------------------------------------
+   628→// Main Component
+   629→// ---------------------------------------------------------------------------
+   630→
+   631→export default function ReportsSection() {
+   632→  const { students, teachers, classes, exams, grades } = useAppStore();
+   633→
+   634→  // State
+   635→  const [selectedType, setSelectedType] = useState<ReportType | null>(null);
+   636→  const [isGenerating, setIsGenerating] = useState(false);
+   637→  const [generatedReport, setGeneratedReport] = useState<GeneratedReport | null>(null);
+   638→  const [viewingReport, setViewingReport] = useState<GeneratedReport | null>(null);
+   639→  const [createOpen, setCreateOpen] = useState(false);
+   640→  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+   641→  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+   642→  // Ref for the in-flight generation timer so Cancel/unmount can abort it
+   643→  const generateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   644→
+   645→  const [reportTitle, setReportTitle] = useState('');
+   646→  const [dateFrom, setDateFrom] = useState(() => {
+   647→    const d = new Date();
+   648→    d.setDate(d.getDate() - 30);
+   649→    return d.toISOString().split('T')[0];
+   650→  });
+   651→  const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0]);
+   652→
+   653→  const [filters, setFilters] = useState<ReportFilter>({
+   654→    classFilter: 'all',
+   655→    statusFilter: 'all',
+   656→    subjectFilter: 'all',
+   657→    termFilter: 'all',
+   658→    categoryFilter: 'all',
+   659→    priorityFilter: 'all',
+   660→  });
+   661→
+   662→  // Mock recent reports
+   663→  const recentReportsRef = useMockReportData();
+   664→  const [recentReports, setRecentReports] = useState<GeneratedReport[]>(recentReportsRef);
+   665→
+   666→  // Unique class/subject lists from store
+   667→  const classList = classes.length > 0 ? classes.map((c) => c.name) : ['الصف الأول - أ', 'الصف الأول - ب', 'الصف الثاني - أ', 'الصف الثاني - ب', 'الصف الثالث - أ', 'الصف الثالث - ب'];
+   668→  const subjectList = teachers.length > 0
+   669→    ? [...new Set(teachers.map((t) => t.subject))]
+   670→    : ['الرياضيات', 'العلوم', 'اللغة العربية', 'اللغة الإنجليزية', 'التربية الإسلامية', 'الاجتماعيات'];
+   671→
+   672→  // Handlers
+   673→  const handleSelectType = useCallback((type: ReportType) => {
+   674→    setSelectedType(type);
+   675→    setGeneratedReport(null);
+   676→    setViewingReport(null);
+   677→    const cat = REPORT_CATEGORIES.find((c) => c.id === type);
+   678→    if (cat) setReportTitle(`تقرير ${cat.title} - ${new Date().toLocaleDateString('ar-SA')}`);
+   679→    setFilters({
+   680→      classFilter: 'all',
+   681→      statusFilter: 'all',
+   682→      subjectFilter: 'all',
+   683→      termFilter: 'all',
+   684→      categoryFilter: 'all',
+   685→      priorityFilter: 'all',
+   686→    });
+   687→  }, []);
+   688→
+   689→  const handleGenerate = useCallback(() => {
+   690→    setIsGenerating(true);
+   691→    // Simulate generation delay; cancel any in-flight generation so pressing
+   692→    // "إلغاء" or leaving the section mid-run doesn't force the preview open.
+   693→    if (generateTimerRef.current) clearTimeout(generateTimerRef.current);
+   694→    generateTimerRef.current = setTimeout(() => {
+   695→      generateTimerRef.current = null;
+   696→      if (!selectedType) return;
+   697→      const report = generateReport(selectedType, reportTitle, { from: dateFrom, to: dateTo }, filters, { students, teachers, classes, exams, grades });
+   698→      setGeneratedReport(report);
+   699→      setViewingReport(report);
+   700→      setRecentReports((prev) => [report, ...prev.slice(0, 9)]);
+   701→      setIsGenerating(false);
+   702→      toast.success('تم إنشاء التقرير بنجاح');
+   703→    }, 1500);
+   704→  }, [selectedType, reportTitle, dateFrom, dateTo, filters, students, teachers, classes, exams, grades]);
+   705→
+   706→  // Cleanup any in-flight generation timer on unmount
+   707→  useEffect(() => {
+   708→    return () => {
+   709→      if (generateTimerRef.current) {
+   710→        clearTimeout(generateTimerRef.current);
+   711→        generateTimerRef.current = null;
+   712→      }
+   713→    };
+   714→  }, []);
+   715→
+   716→  const handleExportCSV = useCallback((report: GeneratedReport) => {
+   717→    const data = report.tableData.map((row) => {
+   718→      const obj: Record<string, unknown> = {};
+   719→      report.tableHeaders.forEach((header, idx) => {
+   720→        obj[header] = row[idx];
+   721→      });
+   722→      return obj;
+   723→    });
+   724→    const columns = report.tableHeaders.map((header) => ({
+   725→      key: header,
+   726→      label: header,
+   727→    }));
+   728→    exportToCSV(data as Record<string, unknown>[], report.title.replace(/\s+/g, '-'), columns);
+   729→    toast.success('تم تصدير التقرير كملف CSV');
+   730→  }, []);
+   731→
+   732→  const handlePrint = useCallback(() => {
+   733→    window.print();
+   734→  }, []);
+   735→
+   736→  const handleDeleteReport = useCallback(
+   737→    (id: string) => {
+   738→      setDeleteTargetId(id);
+   739→      setDeleteConfirmOpen(true);
+   740→    },
+   741→    [],
+   742→  );
+   743→
+   744→  const confirmDeleteReport = useCallback(() => {
+   745→    if (deleteTargetId) {
+   746→      setRecentReports((prev) => prev.filter((r) => r.id !== deleteTargetId));
+   747→      if (viewingReport?.id === deleteTargetId) setViewingReport(null);
+   748→      if (generatedReport?.id === deleteTargetId) setGeneratedReport(null);
+   749→      toast.success('تم حذف التقرير');
+   750→    }
+   751→    setDeleteConfirmOpen(false);
+   752→    setDeleteTargetId(null);
+   753→  }, [deleteTargetId, viewingReport, generatedReport]);
+   754→
+   755→  const handleViewReport = useCallback((report: GeneratedReport) => {
+   756→    setViewingReport(report);
+   757→    setSelectedType(report.type);
+   758→    setReportTitle(report.title);
+   759→  }, []);
+   760→
+   761→  // Get the report being displayed
+   762→  const displayReport = viewingReport || generatedReport;
+   763→
+   764→  return (
+   765→    <div className="flex flex-col gap-6" dir="rtl">
+   766→      {/* ── Page Title ── */}
+   767→      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+   768→        <div className="flex items-center gap-3">
+   769→          <div className="flex items-center justify-center h-10 w-10 rounded-xl bg-[#D4A574]/10">
+   770→            <FileBarChart className="h-5 w-5 text-[#D4A574]" />
+   771→          </div>
+   772→          <div>
+   773→            <h1 className="text-2xl font-bold text-white tracking-tight sm:text-3xl">
+   774→              التقارير
+   775→            </h1>
+   776→            <p className="mt-0.5 text-sm text-muted-foreground">
+   777→              إنشاء وتصدير التقارير الإحصائية للمدرسة
+   778→            </p>
+   779→          </div>
+   780→        </div>
+   781→        {selectedType && (
+   782→          <Button
+   783→            variant="ghost"
+   784→            size="sm"
+   785→            className="text-slate-400 hover:text-white"
+   786→            onClick={() => {
+   787→              setSelectedType(null);
+   788→              setGeneratedReport(null);
+   789→              setViewingReport(null);
+   790→            }}
+   791→          >
+   792→            <ArrowLeft className="h-4 w-4 ml-1" />
+   793→            العودة إلى الأنواع
+   794→          </Button>
+   795→        )}
+   796→        {!selectedType && (
+   797→          <Button
+   798→            onClick={() => setCreateOpen(true)}
+   799→            className="bg-amber-500 hover:bg-amber-600 text-slate-900 font-semibold gap-2 rounded-lg px-5 h-10"
+   800→          >
+   801→            <Plus className="h-4 w-4" />
+   802→            إنشاء تقرير
+   803→          </Button>
+   804→        )}
+   805→      </div>
+   806→
+   807→      {/* ── Step 1: Report Categories Grid ── */}
+   808→      {!selectedType && (
+   809→        <>
+   810→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   811→            {REPORT_CATEGORIES.map((cat, index) => {
+   812→              const Icon = cat.icon;
+   813→              return (
+   814→                <div
+   815→                  key={cat.id}
+   816→                  className="glass-card-elevated hover-lift group cursor-pointer rounded-xl p-5 transition-all duration-300 animate-fade-in-up"
+   817→                  style={{ animationDelay: `${index * 80}ms` }}
+   818→                  onClick={() => handleSelectType(cat.id)}
+   819→                >
+   820→                  <div className="flex items-start gap-4">
+   821→                    {/* Icon */}
+   822→                    <div
+   823→                      className="flex shrink-0 items-center justify-center h-12 w-12 rounded-xl transition-transform duration-300 group-hover:scale-110"
+   824→                      style={{
+   825→                        background: `linear-gradient(135deg, ${cat.gradientFrom}22, ${cat.gradientTo}22)`,
+   826→                      }}
+   827→                    >
+   828→                      <Icon
+   829→                        className="h-6 w-6 transition-colors duration-300"
+   830→                        style={{ color: cat.gradientFrom }}
+   831→                      />
+   832→                    </div>
+   833→                    <div className="flex-1 min-w-0">
+   834→                      <h3 className="text-base font-semibold text-white mb-1 group-hover:text-[#D4A574] transition-colors">
+   835→                        {cat.title}
+   836→                      </h3>
+   837→                      <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+   838→                        {cat.description}
+   839→                      </p>
+   840→                    </div>
+   841→                  </div>
+   842→                  <div className="mt-4 flex items-center justify-between">
+   843→                    <span className="text-[10px] text-slate-500 bg-white/[0.04] px-2.5 py-1 rounded-md">
+   844→                      {cat.id === 'comprehensive' ? 'جميع البيانات' : `${REPORT_TYPE_LABELS[cat.id]}`}
+   845→                    </span>
+   846→                    <Button
+   847→                      size="sm"
+   848→                      className="h-8 text-xs font-medium px-3 transition-all duration-300"
+   849→                      style={{
+   850→                        background: `linear-gradient(135deg, ${cat.gradientFrom}, ${cat.gradientTo})`,
+   851→                        color: 'white',
+   852→                      }}
+   853→                      onClick={(e) => {
+   854→                        e.stopPropagation();
+   855→                        handleSelectType(cat.id);
+   856→                      }}
+   857→                    >
+   858→                      إنشاء التقرير
+   859→                      <Sparkles className="h-3.5 w-3.5 mr-1" />
+   860→                    </Button>
+   861→                  </div>
+   862→                </div>
+   863→              );
+   864→            })}
+   865→          </div>
+   866→
+   867→          {/* ── Recent Reports ── */}
+   868→          <SectionCard
+   869→            title="التقارير الأخيرة"
+   870→            icon={<Clock className="h-4 w-4" />}
+   871→            action={
+   872→              <span className="text-xs text-muted-foreground bg-white/[0.04] px-3 py-1.5 rounded-lg">
+   873→                {recentReports.length} تقرير
+   874→              </span>
+   875→            }
+   876→          >
+   877→            {recentReports.length === 0 ? (
+   878→              <div className="flex flex-col items-center justify-center py-12 gap-3">
+   879→                <div className="flex items-center justify-center h-14 w-14 rounded-full bg-white/[0.04]">
+   880→                  <FileText className="h-7 w-7 text-slate-500" />
+   881→                </div>
+   882→                <p className="text-sm text-slate-400">لا توجد تقارير تم إنشاؤها بعد</p>
+   883→                <p className="text-xs text-slate-500">اختر نوع التقرير أعلاه للبدء</p>
+   884→              </div>
+   885→            ) : (
+   886→              <div className="flex flex-col gap-2.5 max-h-[400px] overflow-y-auto scrollbar-thin">
+   887→                {recentReports.map((report) => {
+   888→                  const cat = REPORT_CATEGORIES.find((c) => c.id === report.type);
+   889→                  return (
+   890→                    <div
+   891→                      key={report.id}
+   892→                      className="flex items-center gap-4 rounded-xl p-3.5 transition-all duration-200 hover:bg-white/[0.03] cursor-pointer group"
+   893→                      style={{
+   894→                        backgroundColor: 'rgba(255,255,255,0.015)',
+   895→                        border: '1px solid rgba(255,255,255,0.04)',
+   896→                      }}
+   897→                      onClick={() => handleViewReport(report)}
+   898→                    >
+   899→                      {/* Type icon */}
+   900→                      <div
+
+[showing lines 1-900 of 1865; use offset=901 with limit to continue reading]
