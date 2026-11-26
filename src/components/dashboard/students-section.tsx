@@ -742,6 +742,9 @@ function SortableHeader({ label, field, sortField, sortDir, onSort }: { label: s
   );
 }
 
+// Seeded-once guard: prevents demo students re-injection after the user clears all data.
+let demoSeededThisSession_students = false;
+
 export default function StudentsSection() {
   const { students, setStudents, addStudent, locale, classes } = useAppStore();
 
@@ -762,7 +765,8 @@ export default function StudentsSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && students.length === 0) {
+    if (!demoSeededThisSession_students && students.length === 0) {
+      demoSeededThisSession_students = true;
       initialized.current = true;
       setStudents(INITIAL_STUDENTS);
     }
@@ -813,11 +817,13 @@ export default function StudentsSection() {
     return result;
   }, [students, statusFilter, localSearch, sortField, sortDir, classes]);
 
-  // Pagination
+  // Pagination (page is clamped so deleting rows on the last page never
+  // leaves the table showing an empty out-of-range page)
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / ITEMS_PER_PAGE));
+  const effectivePage = Math.min(currentPage, totalPages);
   const paginatedStudents = filteredStudents.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (effectivePage - 1) * ITEMS_PER_PAGE,
+    effectivePage * ITEMS_PER_PAGE
   );
 
   // Handlers
@@ -854,12 +860,26 @@ export default function StudentsSection() {
   const handleImportStudents = (data: Record<string, unknown>[]) => {
     const now = new Date().toISOString();
     data.forEach((row) => {
+      // Resolve imported class values: accept a class id directly, or match a
+      // class NAME from the CSV ('الصف الأول أ') to its store id.
+      const rawClass = String(row.classId ?? '').trim();
+      const matchedClass = classes.find(
+        (c) => c.id === rawClass || c.name === rawClass
+      );
+      const classId = matchedClass ? matchedClass.id : null;
+      // Guard the status against invalid CSV values that would break
+      // StatusBadge config lookups (same fallback as csv-import.ts).
+      const rawStatus = String(row.status ?? 'active').toLowerCase();
+      const validStatus: Student['status'] =
+        rawStatus === 'inactive' ? 'inactive'
+        : rawStatus === 'graduated' ? 'graduated'
+        : 'active';
       const newStudent: Student = {
         id: `std-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: String(row.name ?? ''),
         studentId: String(row.studentId ?? ''),
-        classId: String(row.classId ?? '') || null,
-        status: (row.status as Student['status']) ?? 'active',
+        classId,
+        status: validStatus,
         notes: String(row.notes ?? ''),
         psychBackground: String(row.psychBackground ?? ''),
         avatar: '',
@@ -1129,11 +1149,11 @@ export default function StudentsSection() {
               <div className="text-xs text-muted-foreground/60">
                 عرض{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
-                  {(currentPage - 1) * ITEMS_PER_PAGE + 1}
+                  {(effectivePage - 1) * ITEMS_PER_PAGE + 1}
                 </span>
                 {' '}-{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
-                  {Math.min(currentPage * ITEMS_PER_PAGE, filteredStudents.length)}
+                  {Math.min(effectivePage * ITEMS_PER_PAGE, filteredStudents.length)}
                 </span>
                 {' '}من{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
@@ -1148,7 +1168,7 @@ export default function StudentsSection() {
                   variant="ghost"
                   size="icon"
                   onClick={handlePrevPage}
-                  disabled={currentPage === 1}
+                  disabled={effectivePage === 1}
                   className="h-8 w-8 text-slate-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-30 disabled:cursor-not-allowed rounded-lg"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -1158,12 +1178,12 @@ export default function StudentsSection() {
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                   <Button
                     key={page}
-                    variant={currentPage === page ? 'outline' : 'ghost'}
+                    variant={effectivePage === page ? 'outline' : 'ghost'}
                     size="icon"
                     onClick={() => setCurrentPage(page)}
                     className={cn(
                       'h-8 w-8 text-sm font-medium tabular-nums rounded-lg transition-all',
-                      currentPage === page
+                      effectivePage === page
                         ? 'bg-[#D4A574]/15 text-[#D4A574] border-[#D4A574]/30 hover:bg-[#D4A574]/20'
                         : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
                     )}

@@ -587,9 +587,9 @@ function MessageListItem({
         }
       }}
       onMouseLeave={(e) => {
-        if (!isSelected) {
-          e.currentTarget.style.backgroundColor = 'transparent';
-        }
+        // Always clear the hover tint; a stale tint would otherwise override
+        // the selected-row background when the selection changes under the cursor.
+        e.currentTarget.style.backgroundColor = 'transparent';
       }}
     >
       <div className="flex items-start gap-3">
@@ -1025,6 +1025,8 @@ function MessageDetail({
 
 type ComposeInitialValues = {
   recipientId?: string;
+  recipientName?: string;
+  recipientRole?: Message['recipientRole'];
   subject?: string;
   content?: string;
   priority?: Message['priority'];
@@ -1066,6 +1068,17 @@ function ComposeDialog({
   const [isSending, setIsSending] = useState(false);
   const [recipientSearch, setRecipientSearch] = useState(initRecipientSearch);
   const [showGroupSelector, setShowGroupSelector] = useState(false);
+  // Tracks the simulated-send timer so Cancel/unmount aborts a pending send
+  const sendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sendTimerRef.current) {
+        clearTimeout(sendTimerRef.current);
+        sendTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const allRecipients = useMemo<RecipientOption[]>(
     () => [...GROUP_RECIPIENT_OPTIONS, ...RECIPIENT_OPTIONS.map((r) => ({ ...r, isGroup: false }))],
@@ -1089,9 +1102,20 @@ function ComposeDialog({
 
     setIsSending(true);
 
-    // Simulate send delay
-    setTimeout(() => {
-      const recipient = allRecipients.find((r) => r.id === recipientId);
+    // Simulate send delay; the timer is tracked so Cancel/unmount aborts it
+    if (sendTimerRef.current) clearTimeout(sendTimerRef.current);
+    sendTimerRef.current = setTimeout(() => {
+      sendTimerRef.current = null;
+      const recipient = allRecipients.find((r) => r.id === recipientId)
+        // Reply/forward prefills may reference someone outside the option
+        // lists (e.g. 'admin') — fall back to the identity passed in.
+        ?? (initialValues?.recipientId === recipientId && initialValues?.recipientName
+          ? {
+              id: recipientId,
+              name: initialValues.recipientName,
+              role: (initialValues.recipientRole ?? 'teacher') as string,
+            }
+          : undefined);
       if (recipient) {
         onSend({
           recipientId,
@@ -1111,7 +1135,7 @@ function ComposeDialog({
       setShowGroupSelector(false);
       onOpenChange(false);
     }, 800);
-  }, [recipientId, subject, content, priority, onSend, onOpenChange, allRecipients]);
+  }, [recipientId, subject, content, priority, onSend, onOpenChange, allRecipients, initialValues]);
 
   const canSend = recipientId && subject.trim() && content.trim() && !isSending;
 
@@ -1397,6 +1421,10 @@ function EmptyInboxState() {
 /* ------------------------------------------------------------------ */
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
+// True after mock messages have been seeded once this page session; prevents
+// re-seeding after the user clears all data in Settings.
+let demoMessagesSeededThisSession = false;
+
 export default function MessagesSection() {
   const {
     messages,
@@ -1459,10 +1487,12 @@ export default function MessagesSection() {
     [startCall],
   );
 
-  /* Seed mock data on mount if store is empty */
+  /* Seed mock data on mount if store is empty — at most once per page
+     session so "clear all data" in Settings isn't undone on remount */
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && messages.length === 0) {
+    if (!demoMessagesSeededThisSession && messages.length === 0) {
+      demoMessagesSeededThisSession = true;
       initialized.current = true;
       requestAnimationFrame(() => {
         setMessages(MOCK_MESSAGES);
@@ -1603,6 +1633,8 @@ export default function MessagesSection() {
     if (!selectedMessage) return;
     setComposeInitialValues({
       recipientId: selectedMessage.senderId,
+      recipientName: selectedMessage.senderName,
+      recipientRole: selectedMessage.senderRole,
       subject: `رد: ${selectedMessage.subject}`,
       priority: 'normal',
     });

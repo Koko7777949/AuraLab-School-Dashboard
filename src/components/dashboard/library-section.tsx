@@ -396,33 +396,42 @@ function ViewBookDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { updateLibraryBook } = useAppStore();
+  const { updateLibraryBook, libraryBooks } = useAppStore();
+
+  // The parent passes a one-time snapshot; re-derive the live record from the
+  // store so borrow/return counts update immediately and can never go
+  // negative / exceed totalCopies across repeated clicks.
+  const current: LibraryBook | null = book
+    ? (libraryBooks.find((b) => b.id === book.id) ?? book)
+    : null;
 
   const handleBorrow = useCallback(() => {
-    if (!book) return;
-    if (book.availableCopies <= 0) {
+    if (!current) return;
+    if (current.availableCopies <= 0) {
       toast.error('لا توجد نسخ متاحة للاستعارة');
       return;
     }
-    updateLibraryBook(book.id, { availableCopies: book.availableCopies - 1 });
-    toast.success(`تم استعارة كتاب "${book.title}" بنجاح`);
-  }, [book, updateLibraryBook]);
+    updateLibraryBook(current.id, { availableCopies: Math.max(0, current.availableCopies - 1) });
+    toast.success(`تم استعارة كتاب "${current.title}" بنجاح`);
+  }, [current, updateLibraryBook]);
 
   const handleReturn = useCallback(() => {
-    if (!book) return;
-    if (book.availableCopies >= book.totalCopies) {
+    if (!current) return;
+    if (current.availableCopies >= current.totalCopies) {
       toast.error('جميع النسخ موجودة في المكتبة بالفعل');
       return;
     }
-    updateLibraryBook(book.id, { availableCopies: book.availableCopies + 1 });
-    toast.success(`تم إرجاع كتاب "${book.title}" بنجاح`);
-  }, [book, updateLibraryBook]);
+    updateLibraryBook(current.id, { availableCopies: Math.min(current.totalCopies, current.availableCopies + 1) });
+    toast.success(`تم إرجاع كتاب "${current.title}" بنجاح`);
+  }, [current, updateLibraryBook]);
 
-  if (!book) return null;
+  if (!current) return null;
 
-  const borrowed = book.totalCopies - book.availableCopies;
-  const isAvailable = book.availableCopies > 0;
-  const isAllReturned = book.availableCopies >= book.totalCopies;
+  // Alias for the rest of the JSX body (the prop `book` may be stale).
+  const bookRef = current;
+  const borrowed = bookRef.totalCopies - bookRef.availableCopies;
+  const isAvailable = bookRef.availableCopies > 0;
+  const isAllReturned = bookRef.availableCopies >= bookRef.totalCopies;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -447,7 +456,7 @@ function ViewBookDialog({
         {/* Cover strip */}
         <div
           className="h-2 rounded-full w-full"
-          style={{ backgroundColor: book.coverColor }}
+          style={{ backgroundColor: bookRef.coverColor }}
         />
 
         <div className="flex flex-col gap-4 mt-2">
@@ -460,10 +469,10 @@ function ViewBookDialog({
           >
             {/* Title & Author */}
             <div className="mb-4">
-              <h3 className="text-lg font-bold text-white mb-1">{book.title}</h3>
+              <h3 className="text-lg font-bold text-white mb-1">{bookRef.title}</h3>
               <p className="text-sm text-muted-foreground flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5" />
-                {book.author}
+                {bookRef.author}
               </p>
             </div>
 
@@ -475,7 +484,7 @@ function ViewBookDialog({
                   </div>
                   <span className="text-sm text-muted-foreground">ISBN</span>
                 </div>
-                <span className="text-sm font-medium text-slate-200 font-mono" dir="ltr">{book.isbn}</span>
+                <span className="text-sm font-medium text-slate-200 font-mono" dir="ltr">{bookRef.isbn}</span>
               </div>
 
               <div className="flex items-center justify-between gap-3 py-2 border-b border-white/[0.04]">
@@ -489,7 +498,7 @@ function ViewBookDialog({
                   variant="outline"
                   className="text-xs px-2.5 py-0.5 rounded-full bg-[#D4A574]/10 text-[#D4A574] border-[#D4A574]/20"
                 >
-                  {book.category}
+                  {bookRef.category}
                 </Badge>
               </div>
 
@@ -500,7 +509,7 @@ function ViewBookDialog({
                   </div>
                   <span className="text-sm text-muted-foreground">دار النشر</span>
                 </div>
-                <span className="text-sm font-medium text-slate-200">{book.publisher}</span>
+                <span className="text-sm font-medium text-slate-200">{bookRef.publisher}</span>
               </div>
 
               <div className="flex items-center justify-between gap-3 py-2 border-b border-white/[0.04]">
@@ -510,7 +519,7 @@ function ViewBookDialog({
                   </div>
                   <span className="text-sm text-muted-foreground">سنة النشر</span>
                 </div>
-                <span className="text-sm font-medium text-slate-200">{book.year}</span>
+                <span className="text-sm font-medium text-slate-200">{bookRef.year}</span>
               </div>
 
               <div className="flex items-center justify-between gap-3 py-2 border-b border-white/[0.04]">
@@ -520,7 +529,7 @@ function ViewBookDialog({
                   </div>
                   <span className="text-sm text-muted-foreground">الموقع</span>
                 </div>
-                <span className="text-sm font-medium text-slate-200">{book.location}</span>
+                <span className="text-sm font-medium text-slate-200">{bookRef.location}</span>
               </div>
 
               <div className="flex items-center justify-between gap-3 py-2 border-b border-white/[0.04]">
@@ -531,7 +540,7 @@ function ViewBookDialog({
                   <span className="text-sm text-muted-foreground">النسخ</span>
                 </div>
                 <span className="text-sm font-medium text-slate-200">
-                  {book.availableCopies}/{book.totalCopies}
+                  {bookRef.availableCopies}/{bookRef.totalCopies}
                   <span className="text-xs text-muted-foreground mr-2">
                     (متاح / إجمالي)
                   </span>
@@ -579,7 +588,7 @@ function ViewBookDialog({
             }}
           >
             <h4 className="text-sm font-semibold text-slate-300 mb-2">الوصف</h4>
-            <p className="text-sm text-muted-foreground leading-relaxed">{book.description}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed">{bookRef.description}</p>
           </div>
 
           {/* Borrow / Return buttons */}
@@ -658,7 +667,7 @@ function BookFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { addLibraryBook, updateLibraryBook } = useAppStore();
+  const { addLibraryBook, updateLibraryBook, libraryBooks } = useAppStore();
   const isEdit = !!book;
 
   const [form, setForm] = useState<BookFormData>(getDefaultFormData);
@@ -715,6 +724,13 @@ function BookFormDialog({
     const now = new Date().toISOString();
 
     if (isEdit && book) {
+      // Clamp availableCopies to the new total so reducing the stock count
+      // can never make the borrowed count negative.
+      const fresh = libraryBooks.find((b) => b.id === book.id);
+      const availableCopies = Math.max(
+        0,
+        Math.min(totalCopies, fresh?.availableCopies ?? totalCopies)
+      );
       updateLibraryBook(book.id, {
         title: form.title.trim(),
         author: form.author.trim(),
@@ -723,6 +739,7 @@ function BookFormDialog({
         publisher: form.publisher.trim(),
         year,
         totalCopies,
+        availableCopies,
         location: form.location.trim(),
         coverColor: form.coverColor,
         description: form.description.trim(),
@@ -748,7 +765,7 @@ function BookFormDialog({
       toast.success('تم إضافة الكتاب بنجاح');
     }
     onOpenChange(false);
-  }, [form, isEdit, book, addLibraryBook, updateLibraryBook, onOpenChange]);
+  }, [form, isEdit, book, libraryBooks, addLibraryBook, updateLibraryBook, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1281,12 +1298,14 @@ export default function LibrarySection() {
     return result;
   }, [libraryBooks, searchQuery, categoryFilter, availabilityFilter, viewMode, sortField, sortDir]);
 
-  // Pagination
+  // Pagination (clamped so deleting the last row on the final page never
+  // leaves an empty out-of-range page)
   const totalPages = Math.max(1, Math.ceil(filteredBooks.length / ITEMS_PER_PAGE));
+  const effectivePage = Math.min(currentPage, totalPages);
   const paginatedBooks = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    const start = (effectivePage - 1) * ITEMS_PER_PAGE;
     return filteredBooks.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredBooks, currentPage]);
+  }, [filteredBooks, effectivePage]);
 
   // Stats
   const stats = useMemo(() => {
@@ -1513,7 +1532,7 @@ export default function LibrarySection() {
         <div className="flex items-center justify-center gap-2">
           <Button
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
+            disabled={effectivePage === 1}
             variant="outline"
             className="h-9 px-3 border-white/[0.08] text-slate-300 hover:bg-white/[0.05] rounded-lg disabled:opacity-40"
           >
@@ -1525,7 +1544,7 @@ export default function LibrarySection() {
               .filter((page) => {
                 // Show first, last, current, and adjacent pages
                 if (page === 1 || page === totalPages) return true;
-                if (Math.abs(page - currentPage) <= 1) return true;
+                if (Math.abs(page - effectivePage) <= 1) return true;
                 return false;
               })
               .reduce<(number | 'ellipsis')[]>((acc, page, idx, arr) => {
@@ -1545,7 +1564,7 @@ export default function LibrarySection() {
                     onClick={() => setCurrentPage(item)}
                     className={cn(
                       'h-9 w-9 rounded-lg text-sm font-medium transition-all duration-200',
-                      currentPage === item
+                      effectivePage === item
                         ? 'bg-[#D4A574] text-slate-900'
                         : 'text-slate-300 hover:bg-white/[0.05]',
                     )}
@@ -1558,7 +1577,7 @@ export default function LibrarySection() {
 
           <Button
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
+            disabled={effectivePage === totalPages}
             variant="outline"
             className="h-9 px-3 border-white/[0.08] text-slate-300 hover:bg-white/[0.05] rounded-lg disabled:opacity-40"
           >

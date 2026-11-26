@@ -419,6 +419,9 @@ function EmptyState({ filterLabel }: { filterLabel: string | null }) {
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
 
+// Seeded-once guard: prevents demo notifications re-injection after the user clears all data.
+let demoSeededThisSession_notifications = false;
+
 export default function NotificationsSection() {
   const { notifications, markNotificationRead, setNotifications, addNotification } =
     useAppStore();
@@ -429,7 +432,8 @@ export default function NotificationsSection() {
   /* Seed mock data on mount if store is empty */
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && notifications.length === 0) {
+    if (!demoSeededThisSession_notifications && notifications.length === 0) {
+      demoSeededThisSession_notifications = true;
       initialized.current = true;
       setNotifications(MOCK_NOTIFICATIONS);
     }

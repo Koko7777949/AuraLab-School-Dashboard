@@ -385,7 +385,7 @@ function ClassroomMapPlaceholder() {
   // Simulated 4x5 classroom grid
   const rows = 5;
   const cols = 4;
-  const occupiedSeats = new Set([1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 18, 19, 20, 22, 24]);
+  const occupiedSeats = new Set([1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 19]);
 
   return (
     <div className="flex flex-col items-center gap-4 py-2">
@@ -955,17 +955,18 @@ function QuickActionButton({
 // ---------------------------------------------------------------------------
 
 function QuickStatsRibbon({ apiStats }: { apiStats: DashboardStats | null }) {
-  const { students, teachers, classes, exams, messages, setActiveSection } = useAppStore();
+  const { students, teachers, classes, exams, messages, fees, setActiveSection } = useAppStore();
 
   const unreadMessages = messages.filter(m => !m.isRead && !m.isArchived).length;
-  const outstandingFees = students.filter(s => s.status === 'inactive').length;
+  // Outstanding = count of fee records that still carry a balance
+  const outstandingFees = fees.filter(f => f.status === 'unpaid' || f.status === 'overdue' || (f.status === 'partial' && f.paidAmount < f.amount)).length;
 
   const statsData = [
     { label: 'طالب', value: String(apiStats?.totalStudents || students.length || 320), icon: GraduationCap, color: '#D4A574', section: 'students' as const },
     { label: 'معلم', value: String(apiStats?.totalTeachers || teachers.length || 24), icon: Users, color: '#D4A574', section: 'teachers' as const },
     { label: 'فصل', value: String(apiStats?.totalClasses || classes.length || 12), icon: BookOpen, color: '#D4A574', section: 'classes' as const },
     { label: 'امتحان', value: String(apiStats?.totalExams || exams.length || 156), icon: FileText, color: '#D4A574', section: 'exams' as const },
-    { label: 'الرسوم المستحقة', value: String(outstandingFees || 8), icon: DollarSign, color: '#f59e0b', section: 'students' as const },
+    { label: 'الرسوم المستحقة', value: String(outstandingFees), icon: DollarSign, color: '#f59e0b', section: 'fees' as const },
     { label: 'الرسائل الجديدة', value: String(apiStats?.alertsCount || unreadMessages || 5), icon: MessageSquare, color: '#38bdf8', section: 'notifications' as const },
   ];
 
@@ -1312,6 +1313,10 @@ function buildKpiCards(stats: DashboardStats | null): KpiCardConfig[] {
   ];
 }
 
+// True after demo students have been seeded once this page session; prevents
+// re-seeding after the user clears all data (would defeat the wipe).
+let demoStudentsSeededThisSession = false;
+
 // ---------------------------------------------------------------------------
 // Main DashboardOverview Component
 // ---------------------------------------------------------------------------
@@ -1328,10 +1333,14 @@ export default function DashboardOverview() {
     minute: '2-digit',
   }));
 
-  // Seed mock students if store is empty (so RecentStudentsTable shows data)
+  // Seed mock students if store is empty (so RecentStudentsTable shows data).
+  // Module-level guard: seed at most once per page session, so a user who
+  // clears all data in Settings doesn't get demo rows re-injected when they
+  // navigate back to the dashboard.
   const studentsSeeded = useRef(false);
   useEffect(() => {
-    if (!studentsSeeded.current && students.length === 0) {
+    if (!demoStudentsSeededThisSession && students.length === 0) {
+      demoStudentsSeededThisSession = true;
       studentsSeeded.current = true;
       setStudents([
         { id: 's1', name: 'أحمد العتيبي', studentId: 'STD-001', classId: 'cls-1', status: 'active', notes: '', psychBackground: '', avatar: '', className: 'الصف الأول أ', createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), updatedAt: new Date().toISOString() },
@@ -1351,6 +1360,9 @@ export default function DashboardOverview() {
   const [apiScoreDistribution, setApiScoreDistribution] = useState<{ excellent: number; veryGood: number; good: number; pass: number; fail: number } | null>(null);
 
   // ── Fetch dashboard stats from API ──
+  // statsRefreshKey lets the widget refresh buttons re-run the fetch without
+  // permanently discarding the fetched stats.
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
 
@@ -1409,7 +1421,7 @@ export default function DashboardOverview() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [statsRefreshKey]);
 
   // ── Derived values ──
   const totalStudents = stats?.totalStudents || students.length || 320;
@@ -1594,7 +1606,7 @@ export default function DashboardOverview() {
           title="تحليل التفاعل الأسبوعي"
           icon={<MessageSquare className="h-4 w-4" />}
           className="min-[960px]:col-span-2"
-          onRefresh={() => setStats(null)}
+          onRefresh={() => setStatsRefreshKey((k) => k + 1)}
           badge={weeklyInteractionData.length}
         >
           <WeeklyBarChart />

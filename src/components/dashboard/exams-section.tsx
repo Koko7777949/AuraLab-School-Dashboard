@@ -1095,6 +1095,9 @@ function DeleteExamDialog({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo exams re-injection after the user clears all data.
+let demoSeededThisSession_exams = false;
+
 export default function ExamsSection() {
   const { exams, setExams, locale, classes } = useAppStore();
   const { classOptions: classFilterOptions } = useClassOptions();
@@ -1111,7 +1114,8 @@ export default function ExamsSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && exams.length === 0) {
+    if (!demoSeededThisSession_exams && exams.length === 0) {
+      demoSeededThisSession_exams = true;
       initialized.current = true;
       setExams(INITIAL_EXAMS);
     }
@@ -1121,11 +1125,26 @@ export default function ExamsSection() {
   const stats = useMemo(() => {
     const scoredExams = exams.filter((e) => e.score !== null);
     const totalExams = exams.length;
+    // Average is computed on the percentage scale so exams with different
+    // maxScore values (20-point quiz vs 100-point final) are comparable.
     const avgScore = scoredExams.length > 0
-      ? Math.round(scoredExams.reduce((sum, e) => sum + (e.score ?? 0), 0) / scoredExams.length)
+      ? Math.round(
+          scoredExams.reduce(
+            (sum, e) => sum + ((e.score ?? 0) / Math.max(0.001, e.maxScore)) * 100,
+            0
+          ) / scoredExams.length
+        )
       : 0;
-    const highestScore = scoredExams.length > 0
-      ? Math.max(...scoredExams.map((e) => e.score ?? 0))
+    // Highest raw score with its scale for honest display.
+    const bestExam = scoredExams.reduce<Exam | null>(
+      (best, e) =>
+        !best || (e.score ?? 0) / Math.max(0.001, e.maxScore) > (best.score ?? 0) / Math.max(0.001, best.maxScore)
+          ? e
+          : best,
+      null
+    );
+    const highestScore = bestExam
+      ? Math.round(((bestExam.score ?? 0) / Math.max(0.001, bestExam.maxScore)) * 100)
       : 0;
     return { avgScore, highestScore, totalExams };
   }, [exams]);
@@ -1241,8 +1260,8 @@ export default function ExamsSection() {
         />
         <StatCard
           icon={Award}
-          label="أعلى درجة"
-          value={`${stats.highestScore}`}
+          label="أعلى نسبة"
+          value={`${stats.highestScore}%`}
           subtext="من بين جميع الطلاب"
           accentClass="bg-amber-500/15"
         />

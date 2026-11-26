@@ -411,8 +411,10 @@ function ReportDonutChart({
   const circumference = 2 * Math.PI * radius;
   const center = size / 2;
 
-  // Compute segment offsets immutably
-  const segments = data.reduce(
+  // Compute segment offsets immutably (guard against an all-zero dataset
+  // which would produce NaN stroke-dasharray values)
+  const segments = total > 0
+    ? data.reduce(
     (acc, item) => {
       const pct = item.value / total;
       const dashLength = pct * circumference;
@@ -427,7 +429,8 @@ function ReportDonutChart({
       };
     },
     { segments: [] as { label: string; value: number; color: string; dashLength: number; gapSize: number; offset: number }[], accumulated: 0 },
-  ).segments;
+  ).segments
+    : [];
 
   return (
     <div className="flex flex-col items-center">
@@ -636,6 +639,8 @@ export default function ReportsSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  // Ref for the in-flight generation timer so Cancel/unmount can abort it
+  const generateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [reportTitle, setReportTitle] = useState('');
   const [dateFrom, setDateFrom] = useState(() => {
@@ -683,8 +688,11 @@ export default function ReportsSection() {
 
   const handleGenerate = useCallback(() => {
     setIsGenerating(true);
-    // Simulate generation delay
-    setTimeout(() => {
+    // Simulate generation delay; cancel any in-flight generation so pressing
+    // "إلغاء" or leaving the section mid-run doesn't force the preview open.
+    if (generateTimerRef.current) clearTimeout(generateTimerRef.current);
+    generateTimerRef.current = setTimeout(() => {
+      generateTimerRef.current = null;
       if (!selectedType) return;
       const report = generateReport(selectedType, reportTitle, { from: dateFrom, to: dateTo }, filters, { students, teachers, classes, exams, grades });
       setGeneratedReport(report);
@@ -694,6 +702,16 @@ export default function ReportsSection() {
       toast.success('تم إنشاء التقرير بنجاح');
     }, 1500);
   }, [selectedType, reportTitle, dateFrom, dateTo, filters, students, teachers, classes, exams, grades]);
+
+  // Cleanup any in-flight generation timer on unmount
+  useEffect(() => {
+    return () => {
+      if (generateTimerRef.current) {
+        clearTimeout(generateTimerRef.current);
+        generateTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleExportCSV = useCallback((report: GeneratedReport) => {
     const data = report.tableData.map((row) => {
@@ -1137,6 +1155,12 @@ export default function ReportsSection() {
               <Button
                 variant="ghost"
                 onClick={() => {
+                  // Abort any in-flight generation before leaving the step
+                  if (generateTimerRef.current) {
+                    clearTimeout(generateTimerRef.current);
+                    generateTimerRef.current = null;
+                  }
+                  setIsGenerating(false);
                   setSelectedType(null);
                 }}
                 className="text-slate-400 hover:text-white"
@@ -1548,7 +1572,7 @@ function generateStudentReport(
       // Simple match by index for demo
       return Math.floor(Number(s.id?.slice(-1) || '0') / 2) === i;
     }) : [];
-    const count = hasRealData ? Math.max(15, Math.round(totalCount / classNames.length) + Math.round(Math.random() * 5 - 2)) : [22, 20, 25, 18, 20, 15][i];
+    const count = hasRealData ? Math.max(15, Math.round(totalCount / classNames.length) + Math.round(Math.random() * 5 - 2)) : pick([22, 20, 25, 18, 20, 15], i);
     const actv = Math.round(count * (0.7 + Math.random() * 0.2));
     const inactv = Math.round((count - actv) * 0.6);
     const grad = count - actv - inactv;
@@ -1629,6 +1653,15 @@ function generateTeacherReport(
   };
 }
 
+/**
+ * Safe lookup for fixed-size sample arrays: wraps the index instead of
+ * returning undefined when the store has more classes/subjects than the
+ * template arrays hold.
+ */
+function pick<T>(arr: T[], i: number): T {
+  return arr[((i % arr.length) + arr.length) % arr.length];
+}
+
 function generateAttendanceReport(
   id: string,
   title: string,
@@ -1640,11 +1673,11 @@ function generateAttendanceReport(
   const rates = [96, 92, 95, 90, 93, 88];
   const tableData = classNames.map((cls, i) => {
     const total = 220;
-    const present = Math.round(total * rates[i] / 100);
-    const absent = Math.round(total * (100 - rates[i]) / 100 * 0.5);
-    const late = Math.round(total * (100 - rates[i]) / 100 * 0.35);
+    const present = Math.round(total * pick(rates, i) / 100);
+    const absent = Math.round(total * (100 - pick(rates, i)) / 100 * 0.5);
+    const late = Math.round(total * (100 - pick(rates, i)) / 100 * 0.35);
     const excused = total - present - absent - late;
-    return [cls, `${rates[i]}%`, String(present), String(absent), String(late), String(Math.max(excused, 0))];
+    return [cls, `${pick(rates, i)}%`, String(present), String(absent), String(late), String(Math.max(excused, 0))];
   });
 
   return {
@@ -1664,8 +1697,8 @@ function generateAttendanceReport(
     tableData,
     chartData: classNames.map((cls, i) => ({
       label: cls.replace(/الصف /, '').split(' ')[0],
-      value: rates[i],
-      color: ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#f97316'][i],
+      value: pick(rates, i),
+      color: pick(['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#f97316'], i),
     })),
     chartType: 'bar',
     trendData: [
@@ -1696,7 +1729,7 @@ function generateGradesReport(
     : [74, 78, 82, 71, 85, 76];
 
   const tableData = subjects.map((sub, i) => {
-    const avg = avgs[i];
+    const avg = pick(avgs, i);
     const high = avg + Math.round(Math.random() * 10 + 5);
     const low = Math.max(avg - Math.round(Math.random() * 20 + 10), 20);
     return [sub, `${avg}%`, `${high}%`, `${low}%`, '120'];
@@ -1719,8 +1752,8 @@ function generateGradesReport(
     tableData,
     chartData: subjects.map((sub, i) => ({
       label: sub.replace(/ال /, '').slice(0, 5),
-      value: avgs[i],
-      color: ['#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#D4A574', '#ec4899'][i],
+      value: pick(avgs, i),
+      color: pick(['#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#D4A574', '#ec4899'], i),
     })),
     chartType: 'bar',
     trendData: [
@@ -1770,8 +1803,8 @@ function generateAnnouncementsReport(
     tableData,
     chartData: categories.map((cat, i) => ({
       label: cat,
-      value: counts[i],
-      color: ['#D4A574', '#0ea5e9', '#8b5cf6', '#ef4444', '#10b981'][i],
+      value: pick(counts, i),
+      color: pick(['#D4A574', '#0ea5e9', '#8b5cf6', '#ef4444', '#10b981'], i),
     })),
     chartType: 'donut',
   };
@@ -1816,7 +1849,7 @@ function generateComprehensiveReport(
     chartData: classNames.map((cls, i) => ({
       label: cls.replace(/الصف /, '').split(' ')[0],
       value: 85 + Math.round(Math.random() * 12),
-      color: ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#f97316'][i],
+      color: pick(['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#f97316'], i),
     })),
     chartType: 'bar',
     trendData: [

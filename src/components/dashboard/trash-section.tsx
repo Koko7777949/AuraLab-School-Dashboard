@@ -17,6 +17,10 @@ import {
   Heart,
   CalendarClock,
   BookOpen,
+  CreditCard,
+  Megaphone,
+  Timer,
+  FileBarChart,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import type { TrashItem } from '@/lib/types';
@@ -113,6 +117,34 @@ const TYPE_CONFIG: Record<
     badgeClass: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/20',
     iconBg: 'bg-indigo-500/10',
     color: '#6366f1',
+  },
+  fee: {
+    label: 'رسوم',
+    icon: CreditCard,
+    badgeClass: 'bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/20',
+    iconBg: 'bg-fuchsia-500/10',
+    color: '#d946ef',
+  },
+  announcement: {
+    label: 'إعلان',
+    icon: Megaphone,
+    badgeClass: 'bg-rose-500/15 text-rose-400 border-rose-500/20',
+    iconBg: 'bg-rose-500/10',
+    color: '#f43f5e',
+  },
+  session: {
+    label: 'جلسة',
+    icon: Timer,
+    badgeClass: 'bg-lime-500/15 text-lime-400 border-lime-500/20',
+    iconBg: 'bg-lime-500/10',
+    color: '#84cc16',
+  },
+  'report-card': {
+    label: 'تقرير',
+    icon: FileBarChart,
+    badgeClass: 'bg-purple-500/15 text-purple-400 border-purple-500/20',
+    iconBg: 'bg-purple-500/10',
+    color: '#a855f7',
   },
 };
 
@@ -508,6 +540,9 @@ function TrashItemRow({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo trashItems re-injection after the user clears all data.
+let demoSeededThisSession_trashItems = false;
+
 export default function TrashSection() {
   const { trashItems, setTrashItems, restoreFromTrash, removeFromTrash } = useAppStore();
 
@@ -519,7 +554,8 @@ export default function TrashSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && trashItems.length === 0) {
+    if (!demoSeededThisSession_trashItems && trashItems.length === 0) {
+      demoSeededThisSession_trashItems = true;
       initialized.current = true;
       setTrashItems(INITIAL_TRASH);
     }

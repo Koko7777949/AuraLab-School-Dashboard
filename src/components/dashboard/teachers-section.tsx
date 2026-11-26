@@ -686,6 +686,9 @@ function DeleteTeacherDialog({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo teachers re-injection after the user clears all data.
+let demoSeededThisSession_teachers = false;
+
 export default function TeachersSection() {
   const { teachers, setTeachers, addTeacher, locale } = useAppStore();
 
@@ -700,7 +703,8 @@ export default function TeachersSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && teachers.length === 0) {
+    if (!demoSeededThisSession_teachers && teachers.length === 0) {
+      demoSeededThisSession_teachers = true;
       initialized.current = true;
       setTeachers(INITIAL_TEACHERS);
     }

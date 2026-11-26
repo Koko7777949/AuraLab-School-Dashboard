@@ -537,7 +537,7 @@ export default function FeesSection() {
     if (!selectedFee) return;
     addToTrash({
       id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      itemType: 'library-book',
+      itemType: 'fee',
       itemId: selectedFee.id,
       itemName: selectedFee.studentName ?? 'رسوم',
       deletedBy: 'المدير',

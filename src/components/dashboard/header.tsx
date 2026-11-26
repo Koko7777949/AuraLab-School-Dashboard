@@ -405,7 +405,10 @@ export default function Header() {
                     active:scale-[0.98]"
                 >
                   <Globe size={16} strokeWidth={1.8} />
-                  <span className="hidden sm:inline uppercase">{locale}</span>
+                  {/* Show the TARGET locale (what clicking switches to) */}
+                  <span className="hidden sm:inline uppercase">
+                    {locale === 'ar' ? 'EN' : locale === 'en' ? 'ع' : 'AR'}
+                  </span>
                 </button>
               </TooltipTrigger>
               <TooltipContent

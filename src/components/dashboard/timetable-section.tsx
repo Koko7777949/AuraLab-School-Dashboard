@@ -69,15 +69,24 @@ const DAYS: { value: DayOfWeek; label: string }[] = [
   { value: 'thu', label: 'الخميس' },
 ];
 
+// Times use zero-padded 24h HH:MM — required for <input type="time"> values
+// (unpadded values like '7:30' are silently rejected by the browser).
 const PERIODS: { value: number; label: string; time: string }[] = [
-  { value: 1, label: 'الحصة 1', time: '7:30 - 8:15' },
-  { value: 2, label: 'الحصة 2', time: '8:20 - 9:05' },
-  { value: 3, label: 'الحصة 3', time: '9:10 - 9:55' },
+  { value: 1, label: 'الحصة 1', time: '07:30 - 08:15' },
+  { value: 2, label: 'الحصة 2', time: '08:20 - 09:05' },
+  { value: 3, label: 'الحصة 3', time: '09:10 - 09:55' },
   { value: 4, label: 'الحصة 4', time: '10:10 - 10:55' },
   { value: 5, label: 'الحصة 5', time: '11:00 - 11:45' },
   { value: 6, label: 'الحصة 6', time: '11:50 - 12:35' },
-  { value: 7, label: 'الحصة 7', time: '12:40 - 1:25' },
+  { value: 7, label: 'الحصة 7', time: '12:40 - 13:25' },
 ];
+
+/** Normalise legacy/unpadded time strings ('7:30', '1:25', '13:5') to HH:MM. */
+function normalizeTimeVal(v: string): string {
+  const m = /^\s*(\d{1,2}):(\d{1,2})(?::\d{1,2})?\s*$/.exec(v ?? '');
+  if (!m) return v ?? '';
+  return `${m[1].padStart(2, '0')}:${m[2].padStart(2, '0')}`;
+}
 
 const COLOR_PALETTE = [
   { value: '#D4A574', label: 'عنبري' },
@@ -177,7 +186,7 @@ function generateMockSchedule(): ScheduleBlock[] {
 
   for (const tpl of scheduleTemplate) {
     const periodDef = PERIODS.find((p) => p.value === tpl.period);
-    const [start, end] = periodDef ? periodDef.time.split(' - ') : ['7:30', '8:15'];
+    const [start, end] = periodDef ? periodDef.time.split(' - ') : ['07:30', '08:15'];
 
     blocks.push({
       id: `sch-${idCounter++}`,
@@ -375,8 +384,8 @@ function AddEditBlockDialog({
           setTeacherId(block.teacherId ?? '');
           setClassId(block.classId ?? '');
           setRoom(block.room);
-          setStartTime(block.startTime);
-          setEndTime(block.endTime);
+          setStartTime(normalizeTimeVal(block.startTime));
+          setEndTime(normalizeTimeVal(block.endTime));
           setColor(block.color);
           setNotes(block.notes);
         });
@@ -384,7 +393,7 @@ function AddEditBlockDialog({
         const defDay = defaultDay ?? 'sat';
         const defPeriod = defaultPeriod ?? 1;
         const pDef = PERIODS.find((p) => p.value === defPeriod);
-        const [s, e] = pDef ? pDef.time.split(' - ') : ['7:30', '8:15'];
+        const [s, e] = pDef ? pDef.time.split(' - ') : ['07:30', '08:15'];
         requestAnimationFrame(() => {
           setDay(defDay);
           setPeriod(defPeriod);
@@ -435,9 +444,9 @@ function AddEditBlockDialog({
         dayOfWeek: day,
         period,
         subject: subject.trim(),
-        teacherId: teacherId || null,
+        teacherId: teacherId && teacherId !== '__none__' ? teacherId : null,
         teacherName: teacher?.name,
-        classId: classId || null,
+        classId: classId && classId !== '__none__' ? classId : null,
         className: cls?.name,
         room: room.trim() || '—',
         startTime,
@@ -452,9 +461,9 @@ function AddEditBlockDialog({
         dayOfWeek: day,
         period,
         subject: subject.trim(),
-        teacherId: teacherId || null,
+        teacherId: teacherId && teacherId !== '__none__' ? teacherId : null,
         teacherName: teacher?.name,
-        classId: classId || null,
+        classId: classId && classId !== '__none__' ? classId : null,
         className: cls?.name,
         room: room.trim() || '—',
         startTime,
@@ -1083,6 +1092,9 @@ function ListView({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo scheduleBlocks re-injection after the user clears all data.
+let demoSeededThisSession_scheduleBlocks = false;
+
 export default function TimetableSection() {
   const { scheduleBlocks, setScheduleBlocks } = useAppStore();
 
@@ -1104,7 +1116,8 @@ export default function TimetableSection() {
   // Initialize mock data
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && scheduleBlocks.length === 0) {
+    if (!demoSeededThisSession_scheduleBlocks && scheduleBlocks.length === 0) {
+      demoSeededThisSession_scheduleBlocks = true;
       initialized.current = true;
       const mock = generateMockSchedule();
       requestAnimationFrame(() => setScheduleBlocks(mock));

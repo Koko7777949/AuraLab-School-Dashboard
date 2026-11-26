@@ -885,11 +885,11 @@ function DeleteBehaviorDialog({
 
 function StudentBehaviorSummary({ records }: { records: BehaviorRecord[] }) {
   const positiveByStudent = useMemo(() => {
-    const map = new Map<string, { name: string; total: number; count: number }>();
+    const map = new Map<string, { id: string; name: string; total: number; count: number }>();
     for (const r of records.filter((r) => r.type === 'positive')) {
       const key = r.studentId;
       if (!map.has(key)) {
-        map.set(key, { name: r.studentName || 'غير معروف', total: 0, count: 0 });
+        map.set(key, { id: key, name: r.studentName || 'غير معروف', total: 0, count: 0 });
       }
       const entry = map.get(key)!;
       entry.total += r.points;
@@ -901,11 +901,11 @@ function StudentBehaviorSummary({ records }: { records: BehaviorRecord[] }) {
   }, [records]);
 
   const negativeByStudent = useMemo(() => {
-    const map = new Map<string, { name: string; total: number; count: number }>();
+    const map = new Map<string, { id: string; name: string; total: number; count: number }>();
     for (const r of records.filter((r) => r.type === 'negative')) {
       const key = r.studentId;
       if (!map.has(key)) {
-        map.set(key, { name: r.studentName || 'غير معروف', total: 0, count: 0 });
+        map.set(key, { id: key, name: r.studentName || 'غير معروف', total: 0, count: 0 });
       }
       const entry = map.get(key)!;
       entry.total += Math.abs(r.points);
@@ -944,7 +944,7 @@ function StudentBehaviorSummary({ records }: { records: BehaviorRecord[] }) {
             </h4>
             <div className="flex flex-col gap-2">
               {positiveByStudent.map((s, i) => (
-                <div key={s.name} className="flex items-center gap-3">
+                <div key={s.id} className="flex items-center gap-3">
                   <span className="text-xs text-muted-foreground w-4 tabular-nums">{i + 1}.</span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-1">
@@ -973,7 +973,7 @@ function StudentBehaviorSummary({ records }: { records: BehaviorRecord[] }) {
             </h4>
             <div className="flex flex-col gap-2">
               {negativeByStudent.map((s, i) => (
-                <div key={s.name} className="flex items-center gap-3">
+                <div key={s.id} className="flex items-center gap-3">
                   <span className="text-xs text-muted-foreground w-4 tabular-nums">{i + 1}.</span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-1">
@@ -1239,8 +1239,11 @@ function Pagination({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo behaviors re-injection after the user clears all data.
+let demoSeededThisSession_behaviors = false;
+
 export default function BehaviorSection() {
-  const { students, behaviors, setBehaviors } = useAppStore();
+  const { students, behaviors, setBehaviors, classes } = useAppStore();
 
   // Local filter state
   const [localSearch, setLocalSearch] = useState('');
@@ -1263,7 +1266,8 @@ export default function BehaviorSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && behaviors.length === 0) {
+    if (!demoSeededThisSession_behaviors && behaviors.length === 0) {
+      demoSeededThisSession_behaviors = true;
       initialized.current = true;
       const mock = generateMockBehaviors();
       requestAnimationFrame(() => setBehaviors(mock));
@@ -1314,11 +1318,13 @@ export default function BehaviorSection() {
     return result;
   }, [behaviors, localSearch, typeFilter, categoryFilter, severityFilter, classFilter, dateFrom, dateTo]);
 
-  // Paginated records
+  // Paginated records (clamped so deleting the last row on the final page
+  // never leaves an empty out-of-range page)
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const effectivePage = Math.min(currentPage, totalPages);
   const paginatedRecords = filteredRecords.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
+    (effectivePage - 1) * ITEMS_PER_PAGE,
+    effectivePage * ITEMS_PER_PAGE,
   );
 
   // Reset page when filters change
@@ -1452,7 +1458,20 @@ export default function BehaviorSection() {
         {/* Expanded filters */}
         {showFilters && (
           <div className="mt-4 pt-4 border-t border-white/[0.06]">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              {/* Class filter */}
+              <Select value={classFilter} onValueChange={setClassFilter}>
+                <SelectTrigger className="bg-white/[0.03] border-white/[0.08] text-slate-200 h-9">
+                  <SelectValue placeholder="الفصل" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">جميع الفصول</SelectItem>
+                  {classes.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
               {/* Type filter */}
               <Select value={typeFilter} onValueChange={setTypeFilter}>
                 <SelectTrigger className="bg-white/[0.03] border-white/[0.08] text-slate-200 h-9">
@@ -1576,7 +1595,7 @@ export default function BehaviorSection() {
             onDelete={handleDelete}
           />
           <Pagination
-            currentPage={currentPage}
+            currentPage={effectivePage}
             totalPages={totalPages}
             onPageChange={setCurrentPage}
           />

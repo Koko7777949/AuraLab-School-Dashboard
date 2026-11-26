@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/lib/store';
-import { t } from '@/lib/i18n';
+import { t, type Locale } from '@/lib/i18n';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import {
@@ -227,12 +227,12 @@ function DisplayField({
 /*  Accent Color Swatch                                                */
 /* ------------------------------------------------------------------ */
 const ACCENT_COLORS = [
-  { value: '#D4A574', label: 'عنبري' },
-  { value: '#34D399', label: 'زمردي' },
-  { value: '#F472B6', label: 'وردي' },
-  { value: '#38BDF8', label: 'سماوي' },
-  { value: '#A78BFA', label: 'بنفسجي' },
-  { value: '#FB923C', label: 'برتقالي' },
+  { value: '#D4A574', label: 'settings.colorAmber' },
+  { value: '#34D399', label: 'settings.colorEmerald' },
+  { value: '#F472B6', label: 'settings.colorRose' },
+  { value: '#38BDF8', label: 'settings.colorSky' },
+  { value: '#A78BFA', label: 'settings.colorViolet' },
+  { value: '#FB923C', label: 'settings.colorOrange' },
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -243,11 +243,13 @@ function LivePreviewCard({
   borderRadius,
   backgroundStyle,
   uiDensity,
+  locale,
 }: {
   accentColor: string;
   borderRadius: number;
   backgroundStyle: 'solid' | 'gradient' | 'dots';
   uiDensity: 'compact' | 'default' | 'comfortable';
+  locale: Locale;
 }) {
   const densityPadding = uiDensity === 'compact' ? 'p-2' : uiDensity === 'comfortable' ? 'p-4' : 'p-3';
   const densityGap = uiDensity === 'compact' ? 'gap-1' : uiDensity === 'comfortable' ? 'gap-3' : 'gap-2';
@@ -361,7 +363,7 @@ function LivePreviewCard({
             borderRadius: `${Math.max(borderRadius - 4, 2)}px`,
           }}
         >
-          زر
+          {t('settings.previewButton', locale)}
         </div>
         <div
           className="rounded-md"
@@ -375,7 +377,7 @@ function LivePreviewCard({
             borderRadius: `${Math.max(borderRadius - 4, 2)}px`,
           }}
         >
-          زر ثانٍ
+          {t('settings.previewSecondary', locale)}
         </div>
       </div>
     </div>
@@ -395,6 +397,7 @@ function ThemeCustomizerCard() {
     setBorderRadius,
     backgroundStyle,
     setBackgroundStyle,
+    locale,
   } = useAppStore();
 
   const [localAccent, setLocalAccent] = useState(accentColor);
@@ -407,7 +410,7 @@ function ThemeCustomizerCard() {
     setUiDensity(localDensity);
     setBorderRadius(localRadius);
     setBackgroundStyle(localBgStyle);
-    toast.success('تم حفظ إعدادات المظهر بنجاح');
+    toast.success(t('settings.themeSaved', locale));
   };
 
   const handleResetTheme = () => {
@@ -419,7 +422,7 @@ function ThemeCustomizerCard() {
     setUiDensity('default');
     setBorderRadius(8);
     setBackgroundStyle('dots');
-    toast.success('تم إعادة تعيين إعدادات المظهر');
+    toast.success(t('settings.themeReset', locale));
   };
 
   const hasChanges =
@@ -429,29 +432,29 @@ function ThemeCustomizerCard() {
     localBgStyle !== backgroundStyle;
 
   const densityOptions: { value: 'compact' | 'default' | 'comfortable'; label: string; desc: string }[] = [
-    { value: 'compact', label: 'مضغوط', desc: 'مسافات صغيرة' },
-    { value: 'default', label: 'افتراضي', desc: 'مسافات متوسطة' },
-    { value: 'comfortable', label: 'مريح', desc: 'مسافات واسعة' },
+    { value: 'compact', label: t('settings.densityCompact', locale), desc: t('settings.densityCompactDesc', locale) },
+    { value: 'default', label: t('settings.densityDefault', locale), desc: t('settings.densityDefaultDesc', locale) },
+    { value: 'comfortable', label: t('settings.densityComfortable', locale), desc: t('settings.densityComfortableDesc', locale) },
   ];
 
   const bgStyleOptions: { value: 'solid' | 'gradient' | 'dots'; label: string }[] = [
-    { value: 'solid', label: 'صلب' },
-    { value: 'gradient', label: 'متدرج' },
-    { value: 'dots', label: 'نقاط' },
+    { value: 'solid', label: t('settings.bgSolid', locale) },
+    { value: 'gradient', label: t('settings.bgGradient', locale) },
+    { value: 'dots', label: t('settings.bgDots', locale) },
   ];
 
   return (
     <SettingCard
-      title="تخصيص المظهر"
+      title={t('settings.customizeTheme', locale)}
       icon={<Palette className="h-5 w-5" />}
-      badge="مخصص"
+      badge={t('settings.customBadge', locale)}
     >
       <div className="flex flex-col gap-5">
         {/* ── Accent Color Picker ── */}
         <div>
           <div className="flex items-center gap-2 mb-3">
             <Sparkles className="h-4 w-4 text-[#D4A574]" />
-            <span className="text-sm font-semibold text-slate-300">اللون المميز</span>
+            <span className="text-sm font-semibold text-slate-300">{t('settings.accentColorLabel', locale)}</span>
           </div>
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex flex-wrap gap-3">
@@ -460,7 +463,7 @@ function ThemeCustomizerCard() {
                   key={c.value}
                   onClick={() => setLocalAccent(c.value)}
                   className="group relative flex flex-col items-center gap-1.5 transition-transform duration-200 hover:scale-110 active:scale-95"
-                  title={c.label}
+                  title={t(c.label, locale)}
                 >
                   <div
                     className={cn(
@@ -481,7 +484,7 @@ function ThemeCustomizerCard() {
                     )}
                   </div>
                   <span className="text-[10px] text-slate-500 group-hover:text-slate-300 transition-colors">
-                    {c.label}
+                    {t(c.label, locale)}
                   </span>
                 </button>
               ))}
@@ -493,6 +496,7 @@ function ThemeCustomizerCard() {
                 borderRadius={localRadius}
                 backgroundStyle={localBgStyle}
                 uiDensity={localDensity}
+                locale={locale}
               />
             </div>
           </div>
@@ -508,7 +512,7 @@ function ThemeCustomizerCard() {
         >
           <div className="flex items-center gap-2 mb-3">
             <Layers className="h-4 w-4 text-[#D4A574]" />
-            <span className="text-sm font-semibold text-slate-300">كثافة الواجهة</span>
+            <span className="text-sm font-semibold text-slate-300">{t('settings.density', locale)}</span>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {densityOptions.map((opt) => (
@@ -576,7 +580,7 @@ function ThemeCustomizerCard() {
                   backgroundColor: `${localAccent}20`,
                 }}
               />
-              <span className="text-sm font-semibold text-slate-300">حواف مستديرة</span>
+              <span className="text-sm font-semibold text-slate-300">{t('settings.roundedCorners', locale)}</span>
             </div>
             <Badge
               className="text-[11px] px-2.5 py-0.5 rounded-full font-mono"
@@ -599,9 +603,9 @@ function ThemeCustomizerCard() {
             style={{ '--preview-accent': localAccent } as React.CSSProperties}
           />
           <div className="flex justify-between mt-2 text-[10px] text-slate-600 px-0.5">
-            <span>0px — مربع</span>
-            <span>12px — متوسط</span>
-            <span>24px — دائري</span>
+            <span>0px — {t('settings.radiusSquare', locale)}</span>
+            <span>12px — {t('settings.radiusMedium', locale)}</span>
+            <span>24px — {t('settings.radiusRound', locale)}</span>
           </div>
         </div>
 
@@ -615,7 +619,7 @@ function ThemeCustomizerCard() {
         >
           <div className="flex items-center gap-2 mb-3">
             <Monitor className="h-4 w-4 text-[#D4A574]" />
-            <span className="text-sm font-semibold text-slate-300">نمط الخلفية</span>
+            <span className="text-sm font-semibold text-slate-300">{t('settings.bgStyle', locale)}</span>
           </div>
           <div className="grid grid-cols-3 gap-2">
             {bgStyleOptions.map((opt) => (
@@ -683,7 +687,7 @@ function ThemeCustomizerCard() {
             className="gap-2 text-slate-400 border-white/[0.08] hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30 transition-colors rounded-lg text-xs h-8"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            إعادة تعيين
+            {t('settings.reset', locale)}
           </Button>
           <Button
             onClick={handleSaveTheme}
@@ -701,7 +705,7 @@ function ThemeCustomizerCard() {
             }
           >
             <Save className="h-3.5 w-3.5" />
-            حفظ التخصيص
+            {t('settings.saveCustomization', locale)}
           </Button>
         </div>
       </div>
@@ -791,7 +795,7 @@ function AdminProfileCard() {
   const handleSaveProfile = () => {
     updateAdminProfile({ name, email, phone, role, avatar });
     setProfileSaved(true);
-    toast.success(t('adminProfile.saved'));
+    toast.success(t('adminProfile.saved', locale));
     setTimeout(() => setProfileSaved(false), 3000);
   };
 
@@ -801,7 +805,7 @@ function AdminProfileCard() {
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error(t('adminProfile.passwordMismatch'));
+      toast.error(t('adminProfile.passwordMismatch', locale));
       return;
     }
     if (newPassword.length < 6) {
@@ -814,7 +818,7 @@ function AdminProfileCard() {
     setNewPassword('');
     setConfirmPassword('');
     setPasswordSaved(true);
-    toast.success(t('adminProfile.passwordChanged'));
+    toast.success(t('adminProfile.passwordChanged', locale));
     setTimeout(() => setPasswordSaved(false), 3000);
   };
 
@@ -822,9 +826,9 @@ function AdminProfileCard() {
     <>
       {/* Profile Info Card */}
       <SettingCard
-        title={t('adminProfile.title')}
+        title={t('adminProfile.title', locale)}
         icon={<User className="h-5 w-5" />}
-        badge={t('adminProfile.badge')}
+        badge={t('adminProfile.badge', locale)}
       >
         <div className="flex flex-col gap-5">
           {/* Avatar Section */}
@@ -843,7 +847,7 @@ function AdminProfileCard() {
                 onClick={() => avatarInputRef.current?.click()}
                 className="absolute inset-0 flex items-center justify-center rounded-full
                   bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
-                aria-label={t('adminProfile.avatarChange')}
+                aria-label={t('adminProfile.avatarChange', locale)}
               >
                 <Camera className="h-5 w-5 text-white" />
               </button>
@@ -883,13 +887,13 @@ function AdminProfileCard() {
             <div className="flex flex-col gap-2">
               <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
                 <User className="h-4 w-4 text-[#D4A574]" />
-                {t('adminProfile.name')}
+                {t('adminProfile.name', locale)}
               </Label>
               <Input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={t('adminProfile.namePlaceholder')}
+                placeholder={t('adminProfile.namePlaceholder', locale)}
                 dir="rtl"
                 className="bg-white/[0.03] border-white/[0.08] text-slate-200 placeholder:text-muted-foreground/50 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20"
               />
@@ -899,13 +903,13 @@ function AdminProfileCard() {
             <div className="flex flex-col gap-2">
               <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
                 <Mail className="h-4 w-4 text-[#D4A574]" />
-                {t('adminProfile.email')}
+                {t('adminProfile.email', locale)}
               </Label>
               <Input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('adminProfile.emailPlaceholder')}
+                placeholder={t('adminProfile.emailPlaceholder', locale)}
                 dir="ltr"
                 className="bg-white/[0.03] border-white/[0.08] text-slate-200 placeholder:text-muted-foreground/50 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20"
               />
@@ -915,13 +919,13 @@ function AdminProfileCard() {
             <div className="flex flex-col gap-2">
               <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
                 <Smartphone className="h-4 w-4 text-[#D4A574]" />
-                {t('adminProfile.phone')}
+                {t('adminProfile.phone', locale)}
               </Label>
               <Input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder={t('adminProfile.phonePlaceholder')}
+                placeholder={t('adminProfile.phonePlaceholder', locale)}
                 dir="ltr"
                 className="bg-white/[0.03] border-white/[0.08] text-slate-200 placeholder:text-muted-foreground/50 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20"
               />
@@ -931,13 +935,13 @@ function AdminProfileCard() {
             <div className="flex flex-col gap-2">
               <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
                 <Shield className="h-4 w-4 text-[#D4A574]" />
-                {t('adminProfile.role')}
+                {t('adminProfile.role', locale)}
               </Label>
               <Input
                 type="text"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                placeholder={t('adminProfile.rolePlaceholder')}
+                placeholder={t('adminProfile.rolePlaceholder', locale)}
                 dir="rtl"
                 className="bg-white/[0.03] border-white/[0.08] text-slate-200 placeholder:text-muted-foreground/50 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20"
               />
@@ -969,7 +973,7 @@ function AdminProfileCard() {
               ) : (
                 <>
                   <Save className="h-3.5 w-3.5" />
-                  {t('adminProfile.save')}
+                  {t('adminProfile.save', locale)}
                 </>
               )}
             </Button>
@@ -979,7 +983,7 @@ function AdminProfileCard() {
 
       {/* Password Change Card */}
       <SettingCard
-        title={t('adminProfile.passwordTitle')}
+        title={t('adminProfile.passwordTitle', locale)}
         icon={<Lock className="h-5 w-5" />}
         badge="أمان"
       >
@@ -988,7 +992,7 @@ function AdminProfileCard() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Lock className="h-4 w-4 text-[#D4A574]" />
-              {t('adminProfile.currentPassword')}
+              {t('adminProfile.currentPassword', locale)}
             </Label>
             <div className="relative">
               <Input
@@ -1013,7 +1017,7 @@ function AdminProfileCard() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Lock className="h-4 w-4 text-[#D4A574]" />
-              {t('adminProfile.newPassword')}
+              {t('adminProfile.newPassword', locale)}
             </Label>
             <div className="relative">
               <Input
@@ -1038,7 +1042,7 @@ function AdminProfileCard() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Lock className="h-4 w-4 text-[#D4A574]" />
-              {t('adminProfile.confirmPassword')}
+              {t('adminProfile.confirmPassword', locale)}
             </Label>
             <div className="relative">
               <Input
@@ -1063,7 +1067,7 @@ function AdminProfileCard() {
           {confirmPassword && newPassword !== confirmPassword && (
             <p className="text-xs text-red-400 flex items-center gap-1">
               <Shield className="h-3 w-3" />
-              {t('adminProfile.passwordMismatch')}
+              {t('adminProfile.passwordMismatch', locale)}
             </p>
           )}
 
@@ -1088,7 +1092,7 @@ function AdminProfileCard() {
               ) : (
                 <>
                   <Lock className="h-3.5 w-3.5" />
-                  {t('adminProfile.passwordChange')}
+                  {t('adminProfile.passwordChange', locale)}
                 </>
               )}
             </Button>
@@ -1103,15 +1107,7 @@ function AdminProfileCard() {
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
 export default function SettingsSection() {
-  /* ── notification toggles ── */
-  const notificationDefaults: ToggleSetting[] = [
-    { key: 'system', label: 'إشعارات النظام', description: 'تحديثات النظام وصيانة الخوادم', icon: <Bell className="h-4 w-4" />, defaultOn: true },
-    { key: 'sound', label: 'إشعارات الصوت', description: 'تنبيهات صوتية عند الإشعارات الجديدة', icon: <Volume2 className="h-4 w-4" />, defaultOn: true },
-    { key: 'email', label: 'إشعارات البريد الإلكتروني', description: 'إرسال ملخص يومي للبريد', icon: <Mail className="h-4 w-4" />, defaultOn: false },
-    { key: 'messages', label: 'إشعارات الرسائل', description: 'تنبيهات الرسائل الجديدة والدردشات', icon: <Smartphone className="h-4 w-4" />, defaultOn: true },
-  ];
-
-  /* ── appearance toggles ── */
+  /* ── theme mode toggle ── */
   const { theme, setTheme } = useTheme();
   const isDark = theme === 'dark';
 
@@ -1119,31 +1115,6 @@ export default function SettingsSection() {
     setTheme(checked ? 'dark' : 'light');
     setSaved(false);
   };
-
-  const appearanceDefaults: ToggleSetting[] = [
-    { key: 'darkMode', label: 'الوضع الداكن', description: 'تفعيل المظهر الداكن (موصى به)', icon: <Moon className="h-4 w-4" />, defaultOn: true },
-    { key: 'sidebarDefault', label: 'الشريط الجانبي مفتوح', description: 'عرض الشريط الجانبي افتراضياً عند فتح الصفحة', icon: <Monitor className="h-4 w-4" />, defaultOn: true },
-  ];
-
-  /* ── analytics toggles ── */
-  const analyticsDefaults: ToggleSetting[] = [
-    { key: 'analyticsNotif', label: 'إشعارات التحليلات', description: 'تنبيهات التغييرات في التحليلات', icon: <BarChart3 className="h-4 w-4" />, defaultOn: true },
-    { key: 'activityTracking', label: 'تتبع الأنشطة', description: 'تتبع نشاط الطلاب والمعلمين', icon: <Activity className="h-4 w-4" />, defaultOn: true },
-    { key: 'assessmentTracking', label: 'تتبع التقييمات', description: 'إشعارات نتائج التقييمات والاختبارات', icon: <Target className="h-4 w-4" />, defaultOn: false },
-    { key: 'sessionTracking', label: 'تتبع الجلسات', description: 'تتبع إحصائيات الجلسات التعليمية', icon: <Clock className="h-4 w-4" />, defaultOn: true },
-  ];
-
-  const allDefaults = [...notificationDefaults, ...appearanceDefaults, ...analyticsDefaults];
-
-  const buildDefaultMap = () =>
-    Object.fromEntries(allDefaults.map((s) => [s.key, s.defaultOn]));
-
-  const [toggles, setToggles] = useState<Record<string, boolean>>(buildDefaultMap);
-  const [language, setLanguage] = useState('ar');
-  const [schoolName, setSchoolName] = useState('AuraLab Academy');
-  const [academicYear, setAcademicYear] = useState('2024-2025');
-  const [saved, setSaved] = useState(false);
-  const [clearDataOpen, setClearDataOpen] = useState(false);
 
   // Store settings
   const {
@@ -1153,7 +1124,57 @@ export default function SettingsSection() {
     displaySettings, updateDisplaySettings,
     languageSettings, updateLanguageSettings,
     uiDensity, setUiDensity,
+    setLocale,
+    locale,
   } = useAppStore();
+
+  /* ── notification toggles ── */
+  const notificationDefaults: ToggleSetting[] = [
+    { key: 'system', label: t('settings.notifSystem', locale), description: t('settings.notifSystemDesc', locale), icon: <Bell className="h-4 w-4" />, defaultOn: true },
+    { key: 'sound', label: t('settings.notifSoundToggle', locale), description: t('settings.notifSoundToggleDesc', locale), icon: <Volume2 className="h-4 w-4" />, defaultOn: true },
+    { key: 'email', label: t('settings.notifEmail', locale), description: t('settings.notifEmailDesc', locale), icon: <Mail className="h-4 w-4" />, defaultOn: false },
+    { key: 'messages', label: t('settings.notifMessages', locale), description: t('settings.notifMessagesDesc', locale), icon: <Smartphone className="h-4 w-4" />, defaultOn: true },
+  ];
+
+  /* ── appearance toggles ── */
+  const appearanceDefaults: ToggleSetting[] = [
+    { key: 'darkMode', label: t('settings.darkMode', locale), description: t('settings.darkModeDesc', locale), icon: <Moon className="h-4 w-4" />, defaultOn: true },
+    { key: 'sidebarDefault', label: t('settings.sidebarOpen', locale), description: t('settings.sidebarOpenDesc', locale), icon: <Monitor className="h-4 w-4" />, defaultOn: true },
+  ];
+
+  /* ── analytics toggles ── */
+  const analyticsDefaults: ToggleSetting[] = [
+    { key: 'analyticsNotif', label: t('settings.analyticsNotif', locale), description: t('settings.analyticsNotifDesc', locale), icon: <BarChart3 className="h-4 w-4" />, defaultOn: true },
+    { key: 'activityTracking', label: t('settings.activityTracking', locale), description: t('settings.activityTrackingDesc', locale), icon: <Activity className="h-4 w-4" />, defaultOn: true },
+    { key: 'assessmentTracking', label: t('settings.assessmentTracking', locale), description: t('settings.assessmentTrackingDesc', locale), icon: <Target className="h-4 w-4" />, defaultOn: false },
+    { key: 'sessionTracking', label: t('settings.sessionTracking', locale), description: t('settings.sessionTrackingDesc', locale), icon: <Clock className="h-4 w-4" />, defaultOn: true },
+  ];
+
+  const allDefaults = [...notificationDefaults, ...appearanceDefaults, ...analyticsDefaults];
+
+  const buildDefaultMap = () =>
+    Object.fromEntries(allDefaults.map((s) => [s.key, s.defaultOn]));
+
+  // Local UI state, seeded from the persisted store so values survive
+  // navigation and reflect what was actually saved.
+  const [toggles, setToggles] = useState<Record<string, boolean>>(() => ({
+    ...buildDefaultMap(),
+    // map store-backed notification toggles onto UI keys
+    system: notificationSettings.pushEnabled,
+    sound: notificationSettings.soundEnabled,
+    email: notificationSettings.emailEnabled,
+    messages: notificationSettings.smsEnabled,
+    animations: displaySettings.animationsEnabled,
+  }));
+  const [language, setLanguage] = useState(languageSettings.defaultLanguage || locale || 'ar');
+  const [schoolName, setSchoolName] = useState(schoolInfo.name || 'AuraLab Academy');
+  const [academicYear, setAcademicYear] = useState(() => {
+    const start = academicYearSettings.startDate?.slice(0, 4) ?? '2025';
+    const end = academicYearSettings.endDate?.slice(0, 4) ?? '2026';
+    return `${start}-${end}`;
+  });
+  const [saved, setSaved] = useState(false);
+  const [clearDataOpen, setClearDataOpen] = useState(false);
 
   const handleToggle = (key: string, value: boolean) => {
     setToggles((prev) => ({ ...prev, [key]: value }));
@@ -1164,15 +1185,41 @@ export default function SettingsSection() {
     setToggles(buildDefaultMap());
     setLanguage('ar');
     setSchoolName('AuraLab Academy');
-    setAcademicYear('2024-2025');
+    setAcademicYear('2025-2026');
     setSaved(false);
-    toast.success('تم إعادة تعيين جميع الإعدادات');
+    toast.success(t('settings.allReset', locale));
   };
 
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
   const handleSave = () => {
+    // Persist to the store so this dialog actually controls app behaviour.
+    updateNotificationSettings({
+      pushEnabled: toggles.system ?? true,
+      soundEnabled: toggles.sound ?? true,
+      emailEnabled: toggles.email ?? false,
+      smsEnabled: toggles.messages ?? true,
+    });
+    updateDisplaySettings({ animationsEnabled: toggles.animations ?? true });
+    updateSchoolInfo({ name: schoolName.trim() || schoolInfo.name });
+    updateLanguageSettings({ defaultLanguage: language });
+    setLocale(language === 'en' ? 'en' : language === 'fr' ? 'fr' : 'ar');
+    const [startY, endY] = academicYear.split('-');
+    if (startY && endY) {
+      updateAcademicYear({
+        startDate: `${startY}-09-01`,
+        endDate: `${endY}-06-30`,
+      });
+    }
     setSaved(true);
-    toast.success('تم حفظ إعدادات النظام بنجاح');
-    setTimeout(() => setSaved(false), 3000);
+    toast.success(t('settings.systemSaved', locale));
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => setSaved(false), 3000);
   };
 
   return (
@@ -1185,10 +1232,10 @@ export default function SettingsSection() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight sm:text-3xl">
-              إعدادات النظام
+              {t('settings.title', locale)}
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              تخصيص إعدادات النظام والملف الشخصي والإشعارات
+              {t('settings.subtitle', locale)}
             </p>
           </div>
         </div>
@@ -1198,7 +1245,7 @@ export default function SettingsSection() {
           className="gap-2 text-slate-300 border-white/[0.08] hover:bg-[#D4A574]/10 hover:text-[#D4A574] hover:border-[#D4A574]/40 transition-colors rounded-lg"
         >
           <RotateCcw className="h-4 w-4" />
-          إعادة تعيين
+          {t('settings.reset', locale)}
         </Button>
       </div>
 
@@ -1206,15 +1253,15 @@ export default function SettingsSection() {
       {/* Section – School Information                                   */}
       {/* ============================================================ */}
       <SettingCard
-        title="معلومات المدرسة"
+        title={t('settings.schoolInfo', locale)}
         icon={<School className="h-5 w-5" />}
-        badge="البيانات الأساسية"
+        badge={t('settings.basicInfo', locale)}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <School className="h-4 w-4 text-[#D4A574]" />
-              اسم المدرسة
+              {t('settings.schoolName', locale)}
             </Label>
             <Input
               value={schoolInfo.name}
@@ -1225,7 +1272,7 @@ export default function SettingsSection() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <MapPin className="h-4 w-4 text-[#D4A574]" />
-              العنوان
+              {t('settings.address', locale)}
             </Label>
             <Input
               value={schoolInfo.address}
@@ -1236,7 +1283,7 @@ export default function SettingsSection() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Phone className="h-4 w-4 text-[#D4A574]" />
-              رقم الهاتف
+              {t('settings.phone', locale)}
             </Label>
             <Input
               value={schoolInfo.phone}
@@ -1248,7 +1295,7 @@ export default function SettingsSection() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Mail className="h-4 w-4 text-[#D4A574]" />
-              البريد الإلكتروني
+              {t('settings.email', locale)}
             </Label>
             <Input
               value={schoolInfo.email}
@@ -1264,13 +1311,13 @@ export default function SettingsSection() {
       {/* Section – Academic Year Settings                                */}
       {/* ============================================================ */}
       <SettingCard
-        title="العام الدراسي"
+        title={t('settings.academicYear', locale)}
         icon={<CalendarDays className="h-5 w-5" />}
-        badge="الفصول الدراسية"
+        badge={t('settings.semestersBadge', locale)}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">تاريخ البداية</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.startDate', locale)}</Label>
             <Input
               type="date"
               value={academicYearSettings.startDate}
@@ -1280,7 +1327,7 @@ export default function SettingsSection() {
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">تاريخ النهاية</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.endDate', locale)}</Label>
             <Input
               type="date"
               value={academicYearSettings.endDate}
@@ -1290,7 +1337,7 @@ export default function SettingsSection() {
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">اسم الفصل الأول</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.semester1Name', locale)}</Label>
             <Input
               value={academicYearSettings.semester1Name}
               onChange={(e) => updateAcademicYear({ semester1Name: e.target.value })}
@@ -1298,7 +1345,7 @@ export default function SettingsSection() {
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">اسم الفصل الثاني</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.semester2Name', locale)}</Label>
             <Input
               value={academicYearSettings.semester2Name}
               onChange={(e) => updateAcademicYear({ semester2Name: e.target.value })}
@@ -1312,16 +1359,16 @@ export default function SettingsSection() {
       {/* Section – Notification Settings (from store)                     */}
       {/* ============================================================ */}
       <SettingCard
-        title="إعدادات الإشعارات"
+        title={t('settings.notificationSettings', locale)}
         icon={<Bell className="h-5 w-5" />}
-        badge="قنوات الإشعار"
+        badge={t('settings.channelsBadge', locale)}
       >
         <div className="flex flex-col gap-3">
           {[
-            { key: 'emailEnabled', label: 'إشعارات البريد الإلكتروني', desc: 'إرسال إشعارات عبر البريد الإلكتروني', icon: <Mail className="h-4 w-4" /> },
-            { key: 'smsEnabled', label: 'إشعارات الرسائل النصية', desc: 'إرسال رسائل SMS للتنبيهات', icon: <Smartphone className="h-4 w-4" /> },
-            { key: 'pushEnabled', label: 'الإشعارات الفورية', desc: 'إشعارات Push عبر المتصفح', icon: <Bell className="h-4 w-4" /> },
-            { key: 'soundEnabled', label: 'صوت الإشعارات', desc: 'تشغيل صوت عند وصول إشعار جديد', icon: <Volume2 className="h-4 w-4" /> },
+            { key: 'emailEnabled', label: t('settings.notifEmail', locale), desc: t('settings.notifEmailDesc', locale), icon: <Mail className="h-4 w-4" /> },
+            { key: 'smsEnabled', label: t('settings.notifSms', locale), desc: t('settings.notifSmsDesc', locale), icon: <Smartphone className="h-4 w-4" /> },
+            { key: 'pushEnabled', label: t('settings.notifPush', locale), desc: t('settings.notifPushDesc', locale), icon: <Bell className="h-4 w-4" /> },
+            { key: 'soundEnabled', label: t('settings.notifSound', locale), desc: t('settings.notifSoundDesc', locale), icon: <Volume2 className="h-4 w-4" /> },
           ].map((item) => (
             <div
               key={item.key}
@@ -1351,21 +1398,21 @@ export default function SettingsSection() {
       {/* Section – Display Settings                                      */}
       {/* ============================================================ */}
       <SettingCard
-        title="إعدادات العرض"
+        title={t('settings.displaySettings', locale)}
         icon={<Monitor className="h-5 w-5" />}
-        badge="الكثافة والحركة"
+        badge={t('settings.densityMotionBadge', locale)}
       >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">كثافة العرض</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.displayDensity', locale)}</Label>
             <Select value={uiDensity} onValueChange={(v: 'compact' | 'default' | 'comfortable') => setUiDensity(v)}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#1A1A24] border-white/[0.08] text-slate-200">
-                <SelectItem value="compact" className="focus:bg-white/[0.05] focus:text-white">مضغوط</SelectItem>
-                <SelectItem value="default" className="focus:bg-white/[0.05] focus:text-white">افتراضي</SelectItem>
-                <SelectItem value="comfortable" className="focus:bg-white/[0.05] focus:text-white">مريح</SelectItem>
+                <SelectItem value="compact" className="focus:bg-white/[0.05] focus:text-white">{t('settings.densityCompact', locale)}</SelectItem>
+                <SelectItem value="default" className="focus:bg-white/[0.05] focus:text-white">{t('settings.densityDefault', locale)}</SelectItem>
+                <SelectItem value="comfortable" className="focus:bg-white/[0.05] focus:text-white">{t('settings.densityComfortable', locale)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1378,8 +1425,8 @@ export default function SettingsSection() {
                 <Sparkles className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <Label className="cursor-pointer text-sm font-medium text-slate-200 block">الحركات والتأثيرات</Label>
-                <p className="text-xs text-slate-500 mt-0.5">تفعيل الحركات الانتقالية والتأثيرات البصرية</p>
+                <Label className="cursor-pointer text-sm font-medium text-slate-200 block">{t('settings.animations', locale)}</Label>
+                <p className="text-xs text-slate-500 mt-0.5">{t('settings.animationsDesc', locale)}</p>
               </div>
             </div>
             <Switch
@@ -1395,13 +1442,13 @@ export default function SettingsSection() {
       {/* Section – Language Settings                                      */}
       {/* ============================================================ */}
       <SettingCard
-        title="إعدادات اللغة والتنسيق"
+        title={t('settings.languageFormatSettings', locale)}
         icon={<Globe className="h-5 w-5" />}
-        badge="اللغة والتاريخ"
+        badge={t('settings.languageDateBadge', locale)}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">اللغة الافتراضية</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.defaultLanguage', locale)}</Label>
             <Select value={languageSettings.defaultLanguage} onValueChange={(v) => updateLanguageSettings({ defaultLanguage: v })}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50">
                 <SelectValue />
@@ -1413,39 +1460,39 @@ export default function SettingsSection() {
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">تنسيق التاريخ</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.dateFormat', locale)}</Label>
             <Select value={languageSettings.dateFormat} onValueChange={(v) => updateLanguageSettings({ dateFormat: v })}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#1A1A24] border-white/[0.08] text-slate-200">
-                <SelectItem value="yyyy/mm/dd" className="focus:bg-white/[0.05] focus:text-white">سنة/شهر/يوم</SelectItem>
-                <SelectItem value="dd/mm/yyyy" className="focus:bg-white/[0.05] focus:text-white">يوم/شهر/سنة</SelectItem>
-                <SelectItem value="mm/dd/yyyy" className="focus:bg-white/[0.05] focus:text-white">شهر/يوم/سنة</SelectItem>
+                <SelectItem value="yyyy/mm/dd" className="focus:bg-white/[0.05] focus:text-white">{t('settings.dateYMD', locale)}</SelectItem>
+                <SelectItem value="dd/mm/yyyy" className="focus:bg-white/[0.05] focus:text-white">{t('settings.dateDMY', locale)}</SelectItem>
+                <SelectItem value="mm/dd/yyyy" className="focus:bg-white/[0.05] focus:text-white">{t('settings.dateMDY', locale)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">تنسيق الوقت</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.timeFormat', locale)}</Label>
             <Select value={languageSettings.timeFormat} onValueChange={(v) => updateLanguageSettings({ timeFormat: v })}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#1A1A24] border-white/[0.08] text-slate-200">
-                <SelectItem value="24h" className="focus:bg-white/[0.05] focus:text-white">24 ساعة</SelectItem>
-                <SelectItem value="12h" className="focus:bg-white/[0.05] focus:text-white">12 ساعة</SelectItem>
+                <SelectItem value="24h" className="focus:bg-white/[0.05] focus:text-white">{t('settings.time24h', locale)}</SelectItem>
+                <SelectItem value="12h" className="focus:bg-white/[0.05] focus:text-white">{t('settings.time12h', locale)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label className="text-sm text-slate-300 font-medium">تنسيق الأرقام</Label>
+            <Label className="text-sm text-slate-300 font-medium">{t('settings.numberFormat', locale)}</Label>
             <Select value={languageSettings.numberFormat} onValueChange={(v) => updateLanguageSettings({ numberFormat: v })}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#1A1A24] border-white/[0.08] text-slate-200">
-                <SelectItem value="arabic" className="focus:bg-white/[0.05] focus:text-white">أرقام عربية (٠-٩)</SelectItem>
-                <SelectItem value="western" className="focus:bg-white/[0.05] focus:text-white">أرقام غربية (0-9)</SelectItem>
+                <SelectItem value="arabic" className="focus:bg-white/[0.05] focus:text-white">{t('settings.numArabic', locale)}</SelectItem>
+                <SelectItem value="western" className="focus:bg-white/[0.05] focus:text-white">{t('settings.numWestern', locale)}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1456,9 +1503,9 @@ export default function SettingsSection() {
       {/* Section – Data Management                                       */}
       {/* ============================================================ */}
       <SettingCard
-        title="إدارة البيانات"
+        title={t('settings.dataManagement', locale)}
         icon={<Database className="h-5 w-5" />}
-        badge="تصدير واستيراد"
+        badge={t('settings.exportImportBadge', locale)}
       >
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1486,13 +1533,13 @@ export default function SettingsSection() {
                 a.download = `auralab-data-${new Date().toISOString().split('T')[0]}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
-                toast.success('تم تصدير جميع البيانات بنجاح');
+                toast.success(t('settings.exportSuccess', locale));
               }}
               variant="outline"
               className="gap-2 h-20 flex-col text-slate-300 border-white/[0.08] hover:bg-[#D4A574]/10 hover:text-[#D4A574] hover:border-[#D4A574]/40 transition-colors rounded-xl"
             >
               <Download className="h-5 w-5" />
-              تصدير جميع البيانات
+              {t('settings.exportAll', locale)}
             </Button>
             <Button
               onClick={() => {
@@ -1518,9 +1565,9 @@ export default function SettingsSection() {
                     if (data.fees) store.setFees(data.fees);
                     if (data.announcements) store.setAnnouncements(data.announcements);
                     if (data.sessions) store.setSessions(data.sessions);
-                    toast.success('تم استيراد البيانات بنجاح');
+                    toast.success(t('settings.importSuccess', locale));
                   } catch {
-                    toast.error('فشل في استيراد البيانات. تأكد من صيغة الملف.');
+                    toast.error(t('settings.importFailed', locale));
                   }
                 };
                 input.click();
@@ -1529,7 +1576,7 @@ export default function SettingsSection() {
               className="gap-2 h-20 flex-col text-slate-300 border-white/[0.08] hover:bg-[#D4A574]/10 hover:text-[#D4A574] hover:border-[#D4A574]/40 transition-colors rounded-xl"
             >
               <Upload className="h-5 w-5" />
-              استيراد بيانات
+              {t('settings.importData', locale)}
             </Button>
             <Button
               onClick={() => setClearDataOpen(true)}
@@ -1537,10 +1584,10 @@ export default function SettingsSection() {
               className="gap-2 h-20 flex-col text-rose-400 border-rose-500/20 hover:bg-rose-500/10 hover:text-rose-300 hover:border-rose-500/40 transition-colors rounded-xl"
             >
               <Trash2 className="h-5 w-5" />
-              مسح جميع البيانات
+              {t('settings.clearAllData', locale)}
             </Button>
           </div>
-          <p className="text-xs text-slate-500">تنبيه: مسح البيانات لا يمكن التراجع عنه. تأكد من تصدير نسخة احتياطية أولاً.</p>
+          <p className="text-xs text-slate-500">{t('settings.clearDataWarning', locale)}</p>
         </div>
       </SettingCard>
 
@@ -1553,9 +1600,9 @@ export default function SettingsSection() {
       {/* Section 2 – المظهر (with working theme toggle)               */}
       {/* ============================================================ */}
       <SettingCard
-        title="المظهر"
+        title={t('settings.appearance', locale)}
         icon={<Monitor className="h-5 w-5" />}
-        badge="تخصيص العرض"
+        badge={t('settings.displayCustomBadge', locale)}
       >
         <div className="flex flex-col gap-3">
           {/* Working Theme Toggle */}
@@ -1572,9 +1619,9 @@ export default function SettingsSection() {
               </div>
               <div className="min-w-0">
                 <Label className="cursor-pointer text-sm font-medium text-slate-200 block">
-                  الوضع الداكن
+                  {t('settings.darkMode', locale)}
                 </Label>
-                <p className="text-xs text-slate-500 mt-0.5">تفعيل المظهر الداكن (موصى به) — التبديل فوري</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t('settings.darkModeDescInstant', locale)}</p>
               </div>
             </div>
             <Switch
@@ -1596,7 +1643,7 @@ export default function SettingsSection() {
                 )}
               >
                 <div className="h-8 w-12 rounded-md" style={{ background: 'linear-gradient(135deg, #121218, #1A1A24)' }} />
-                <span className={cn('text-xs font-medium', isDark ? 'text-[#D4A574]' : 'text-slate-500')}>داكن</span>
+                <span className={cn('text-xs font-medium', isDark ? 'text-[#D4A574]' : 'text-slate-500')}>{t('settings.dark', locale)}</span>
               </button>
               <button
                 onClick={() => { setTheme('light'); setSaved(false); }}
@@ -1606,12 +1653,12 @@ export default function SettingsSection() {
                 )}
               >
                 <div className="h-8 w-12 rounded-md" style={{ background: 'linear-gradient(135deg, #F8F6F3, #FFFFFF)' }} />
-                <span className={cn('text-xs font-medium', !isDark ? 'text-[#D4A574]' : 'text-slate-500')}>فاتح</span>
+                <span className={cn('text-xs font-medium', !isDark ? 'text-[#D4A574]' : 'text-slate-500')}>{t('settings.light', locale)}</span>
               </button>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-slate-200">النظام الحالي: <span className="text-[#D4A574]">{isDark ? 'داكن' : 'فاتح'}</span></p>
-              <p className="text-xs text-slate-500">يتم حفظ التفضيل تلقائياً</p>
+              <p className="text-sm font-medium text-slate-200">{t('settings.currentTheme', locale)}: <span className="text-[#D4A574]">{isDark ? t('settings.dark', locale) : t('settings.light', locale)}</span></p>
+              <p className="text-xs text-slate-500">{t('settings.autoSavePref', locale)}</p>
             </div>
           </div>
 
@@ -1635,9 +1682,9 @@ export default function SettingsSection() {
       {/* Section 4 – الإشعارات                                        */}
       {/* ============================================================ */}
       <SettingCard
-        title="الإشعارات"
+        title={t('settings.notifications', locale)}
         icon={<Bell className="h-5 w-5" />}
-        badge="إدارة التنبيهات"
+        badge={t('settings.alertsBadge', locale)}
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {notificationDefaults.map((s) => (
@@ -1654,7 +1701,7 @@ export default function SettingsSection() {
         <div className="mt-4 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
           <div className="flex items-center gap-2 mb-3">
             <BarChart3 className="h-4 w-4 text-[#D4A574]" />
-            <span className="text-sm font-semibold text-slate-300">تحليلات وإحصائيات</span>
+            <span className="text-sm font-semibold text-slate-300">{t('settings.analyticsStats', locale)}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {analyticsDefaults.map((s) => (
@@ -1673,16 +1720,16 @@ export default function SettingsSection() {
       {/* Section 5 – النظام                                           */}
       {/* ============================================================ */}
       <SettingCard
-        title="النظام"
+        title={t('settings.system', locale)}
         icon={<Globe className="h-5 w-5" />}
-        badge="إعدادات عامة"
+        badge={t('settings.generalBadge', locale)}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* School name */}
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <School className="h-4 w-4 text-[#D4A574]" />
-              اسم المدرسة
+              {t('settings.schoolName', locale)}
             </Label>
             <input
               type="text"
@@ -1696,7 +1743,7 @@ export default function SettingsSection() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-[#D4A574]" />
-              العام الدراسي
+              {t('settings.academicYear', locale)}
             </Label>
             <Select value={academicYear} onValueChange={(v) => { setAcademicYear(v); setSaved(false); }}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20">
@@ -1714,7 +1761,7 @@ export default function SettingsSection() {
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-slate-300 font-medium flex items-center gap-2">
               <Globe className="h-4 w-4 text-[#D4A574]" />
-              اللغة
+              {t('settings.languageLabel', locale)}
             </Label>
             <Select value={language} onValueChange={(v) => { setLanguage(v); setSaved(false); }}>
               <SelectTrigger className="w-full bg-white/[0.03] border-white/[0.08] text-slate-200 focus:border-[#D4A574]/50 focus:ring-[#D4A574]/20">
@@ -1743,10 +1790,10 @@ export default function SettingsSection() {
           {saved ? (
             <span className="flex items-center gap-2 text-emerald-400">
               <Check className="h-4 w-4" />
-              تم حفظ التغييرات بنجاح
+              {t('settings.savedSuccess', locale)}
             </span>
           ) : (
-            'تأكد من مراجعة التغييرات قبل الحفظ'
+            t('settings.review', locale)
           )}
         </div>
         <Button
@@ -1761,12 +1808,12 @@ export default function SettingsSection() {
           {saved ? (
             <>
               <Check className="h-4 w-4" />
-              تم الحفظ
+              {t('settings.saved', locale)}
             </>
           ) : (
             <>
               <Save className="h-4 w-4" />
-              حفظ التغييرات
+              {t('settings.save', locale)}
             </>
           )}
         </Button>
@@ -1779,14 +1826,14 @@ export default function SettingsSection() {
           style={{ backgroundColor: '#1A1A24', border: '1px solid rgba(255,255,255,0.06)' }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-white">مسح جميع البيانات</AlertDialogTitle>
+            <AlertDialogTitle className="text-white">{t('settings.clearAllData', locale)}</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              هل أنت متأكد من مسح جميع البيانات؟ سيتم حذف جميع الطلاب والمعلمين والفصول والاختبارات وغيرها. لا يمكن التراجع عن هذا الإجراء.
+              {t('settings.clearDataConfirm', locale)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex gap-2">
             <AlertDialogCancel className="border-white/[0.08] text-slate-300 hover:bg-white/[0.05] hover:text-white rounded-lg">
-              إلغاء
+              {t('general.cancel', locale)}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
@@ -1807,11 +1854,11 @@ export default function SettingsSection() {
                 store.setNotifications([]);
                 store.setTrashItems([]);
                 setClearDataOpen(false);
-                toast.success('تم مسح جميع البيانات');
+                toast.success(t('settings.dataCleared', locale));
               }}
               className="bg-rose-500 hover:bg-rose-600 text-white rounded-lg"
             >
-              مسح البيانات
+              {t('settings.clearData', locale)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

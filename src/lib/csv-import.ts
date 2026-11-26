@@ -92,7 +92,15 @@ export const STUDENT_IMPORT_COLUMNS: CSVColumnMapping[] = [
     required: false,
     transform: (val: string) => {
       const trimmed = val.trim();
-      return STUDENT_STATUS_MAP[trimmed] ?? trimmed;
+      const mapped = STUDENT_STATUS_MAP[trimmed];
+      // Unknown status values would crash StatusBadge lookups later, so
+      // normalise anything unrecognised to the safe default.
+      if (mapped) return mapped;
+      const lower = trimmed.toLowerCase();
+      if (lower === 'active' || lower === 'نشط') return 'active';
+      if (lower === 'inactive' || lower === 'متوقف') return 'inactive';
+      if (lower === 'graduated' || lower === 'متخرج') return 'graduated';
+      return 'active';
     },
   },
   {

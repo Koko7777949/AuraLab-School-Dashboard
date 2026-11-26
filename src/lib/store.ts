@@ -376,6 +376,26 @@ export const useAppStore = create<AppState>()(
                   patch.libraryBooks = [...state.libraryBooks, data as LibraryBook];
                 }
                 break;
+              case 'fee':
+                if (!state.fees.find((f) => f.id === data.id)) {
+                  patch.fees = [...state.fees, data as FeeRecord];
+                }
+                break;
+              case 'announcement':
+                if (!state.announcements.find((a) => a.id === data.id)) {
+                  patch.announcements = [...state.announcements, data as Announcement];
+                }
+                break;
+              case 'session':
+                if (!state.sessions.find((s) => s.id === data.id)) {
+                  patch.sessions = [...state.sessions, data as Session];
+                }
+                break;
+              case 'report-card':
+                if (!state.reportCards.find((r) => r.id === data.id)) {
+                  patch.reportCards = [...state.reportCards, data as ReportCard];
+                }
+                break;
             }
           } catch {
             // dataJson parse failed — still remove from trash

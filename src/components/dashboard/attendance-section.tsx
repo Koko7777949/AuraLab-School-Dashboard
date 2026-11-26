@@ -874,8 +874,9 @@ function AttendanceHeatmap({
 
   // Build calendar grid (6 rows × 7 columns)
   const cells: (number | null)[] = [];
-  // Add empty cells for offset (Saturday-first week: shift by (firstDay + 1) % 7)
-  const offset = (firstDayOfMonth + 1) % 7;
+  // The week headers are Sunday-first (أحد … سبت) which matches JS getDay()
+  // (0 = Sunday), so the leading offset is exactly firstDayOfMonth.
+  const offset = firstDayOfMonth;
   for (let i = 0; i < offset; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
@@ -1023,6 +1024,9 @@ const useAttendanceStore = create<AttendanceState>((set) => ({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo records re-injection after the user clears all data.
+let demoSeededThisSession_records = false;
+
 export default function AttendanceSection() {
   const { students, classes } = useAppStore();
   const { classOptions } = useClassOptions();
@@ -1050,7 +1054,8 @@ export default function AttendanceSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && records.length === 0) {
+    if (!demoSeededThisSession_records && records.length === 0) {
+      demoSeededThisSession_records = true;
       initialized.current = true;
       const mock = generateMockAttendance();
       requestAnimationFrame(() => setRecords(mock));
@@ -1107,11 +1112,13 @@ export default function AttendanceSection() {
     return result;
   }, [records, statusFilter, classFilter, dateFilter, localSearch]);
 
-  // Pagination
+  // Pagination (clamped so deleting the last row on the final page never
+  // leaves an empty out-of-range page)
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const effectivePage = Math.min(currentPage, totalPages);
   const paginatedRecords = filteredRecords.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (effectivePage - 1) * ITEMS_PER_PAGE,
+    effectivePage * ITEMS_PER_PAGE
   );
 
   // Get students for the selected class (for marking mode)
@@ -1498,11 +1505,11 @@ export default function AttendanceSection() {
                     <div className="text-xs text-muted-foreground/60">
                       عرض{' '}
                       <span className="font-semibold text-slate-300 tabular-nums">
-                        {(currentPage - 1) * ITEMS_PER_PAGE + 1}
+                        {(effectivePage - 1) * ITEMS_PER_PAGE + 1}
                       </span>
                       {' - '}
                       <span className="font-semibold text-slate-300 tabular-nums">
-                        {Math.min(currentPage * ITEMS_PER_PAGE, filteredRecords.length)}
+                        {Math.min(effectivePage * ITEMS_PER_PAGE, filteredRecords.length)}
                       </span>
                       {' '}من{' '}
                       <span className="font-semibold text-slate-300 tabular-nums">
@@ -1515,7 +1522,7 @@ export default function AttendanceSection() {
                         variant="ghost"
                         size="icon"
                         onClick={handlePrevPage}
-                        disabled={currentPage === 1}
+                        disabled={effectivePage === 1}
                         className="h-8 w-8 text-slate-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-30 disabled:cursor-not-allowed rounded-lg"
                       >
                         <ChevronRight className="h-4 w-4" />
@@ -1525,17 +1532,17 @@ export default function AttendanceSection() {
                         let page: number;
                         if (totalPages <= 5) {
                           page = i + 1;
-                        } else if (currentPage <= 3) {
+                        } else if (effectivePage <= 3) {
                           page = i + 1;
-                        } else if (currentPage >= totalPages - 2) {
+                        } else if (effectivePage >= totalPages - 2) {
                           page = totalPages - 4 + i;
                         } else {
-                          page = currentPage - 2 + i;
+                          page = effectivePage - 2 + i;
                         }
                         return (
                           <Button
                             key={page}
-                            variant={currentPage === page ? 'outline' : 'ghost'}
+                            variant={effectivePage === page ? 'outline' : 'ghost'}
                             size="icon"
                             onClick={() => setCurrentPage(page)}
                             className={cn(

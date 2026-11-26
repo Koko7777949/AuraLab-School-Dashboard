@@ -98,6 +98,7 @@ export default function AiAssistant() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -132,12 +133,16 @@ export default function AiAssistant() {
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, [inputValue]);
 
-  // ─── Cleanup audio on unmount ───────────────────────────────
+  // ─── Cleanup audio/mic on unmount ───────────────────────────
   useEffect(() => {
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
+      }
+      // Release a live microphone stream if the user leaves mid-recording
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
       }
       if (filePreviewUrl) {
         URL.revokeObjectURL(filePreviewUrl);
@@ -148,12 +153,16 @@ export default function AiAssistant() {
   // ─── TTS: Read message aloud ────────────────────────────────
   const handleTts = useCallback(async (messageId: string, text: string) => {
     try {
-      // Stop any currently playing audio
+      // Stop any currently playing audio and release its blob URL
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
-        setPlayingId(null);
       }
+      if (ttsUrlRef.current) {
+        URL.revokeObjectURL(ttsUrlRef.current);
+        ttsUrlRef.current = null;
+      }
+      setPlayingId(null);
 
       setTtsLoadingId(messageId);
 
@@ -167,6 +176,7 @@ export default function AiAssistant() {
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
+      ttsUrlRef.current = url;
 
       const audio = new Audio(url);
       audioRef.current = audio;
@@ -177,19 +187,27 @@ export default function AiAssistant() {
       audio.onended = () => {
         setPlayingId(null);
         audioRef.current = null;
-        URL.revokeObjectURL(url);
+        if (ttsUrlRef.current) {
+          URL.revokeObjectURL(ttsUrlRef.current);
+          ttsUrlRef.current = null;
+        }
       };
 
       audio.onerror = () => {
         setPlayingId(null);
         audioRef.current = null;
-        URL.revokeObjectURL(url);
+        if (ttsUrlRef.current) {
+          URL.revokeObjectURL(ttsUrlRef.current);
+          ttsUrlRef.current = null;
+        }
         toast.error('فشل في تشغيل الصوت');
       };
 
       await audio.play();
     } catch {
       setTtsLoadingId(null);
+      // play() rejection previously left the button stuck on "playing"
+      setPlayingId(null);
       toast.error('فشل في إنشاء الصوت');
     }
   }, []);
@@ -205,11 +223,18 @@ export default function AiAssistant() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream, {
-        mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-          ? 'audio/webm;codecs=opus'
-          : 'audio/webm',
-      });
+      // Safari supports neither WebM mime type; passing an unsupported
+      // mimeType makes the MediaRecorder constructor throw, so only pass one
+      // when the browser actually supports it.
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : undefined;
+      const mediaRecorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType } : undefined
+      );
 
       audioChunksRef.current = [];
       mediaRecorderRef.current = mediaRecorder;
@@ -294,7 +319,7 @@ export default function AiAssistant() {
   }, [filePreviewUrl]);
 
   // ─── Analyze uploaded file ──────────────────────────────────
-  const handleAnalyzeFile = useCallback(async () => {
+  const handleAnalyzeFile = useCallback(async (userPrompt?: string) => {
     if (!attachedFile || isAiLoading) return;
 
     // Add user message showing the file
@@ -317,7 +342,11 @@ export default function AiAssistant() {
     try {
       const formData = new FormData();
       formData.append('file', currentFile);
-      formData.append('prompt', 'حلل هذا الملف بالتفصيل وقدم ملخصاً شاملاً');
+      // Combine the user's typed question (if any) with the default prompt
+      const prompt = userPrompt?.trim()
+        ? `${userPrompt.trim()}\n\n(المرفق المرفق: ${currentFile.name} — حلل الملف والاجب على السؤال)`
+        : 'حلل هذا الملف بالتفصيل وقدم ملخصاً شاملاً';
+      formData.append('prompt', prompt);
       formData.append('fileType', currentFile.type);
 
       const res = await fetch('/api/ai-analyze', {
@@ -354,13 +383,11 @@ export default function AiAssistant() {
       const trimmed = text.trim();
       if (!trimmed || isAiLoading) return;
 
-      // If there's an attached file, analyze it instead
+      // If there's an attached file, analyze it — the typed question is
+      // included in the analysis prompt so user input is never lost.
       if (attachedFile) {
-        await handleAnalyzeFile();
-        if (trimmed) {
-          // Also send the text message
-          setInputValue('');
-        }
+        setInputValue('');
+        await handleAnalyzeFile(trimmed);
         return;
       }
 

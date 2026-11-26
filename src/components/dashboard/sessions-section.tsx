@@ -950,6 +950,9 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo sessions re-injection after the user clears all data.
+let demoSeededThisSession_sessions = false;
+
 export default function SessionsSection() {
   const { sessions, setSessions, addSession, updateSession, deleteSession, classes, teachers, locale } = useAppStore();
   const { classOptions } = useClassOptions();
@@ -965,7 +968,8 @@ export default function SessionsSection() {
   // Seed mock data on mount if store is empty
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && sessions.length === 0) {
+    if (!demoSeededThisSession_sessions && sessions.length === 0) {
+      demoSeededThisSession_sessions = true;
       initialized.current = true;
       setSessions(MOCK_SESSIONS.map((s) => ({
         id: s.id,

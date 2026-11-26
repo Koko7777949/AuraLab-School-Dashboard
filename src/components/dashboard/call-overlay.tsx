@@ -553,7 +553,12 @@ function CallSession({ call }: { call: CallTarget }) {
     return () => {
       cancelled = true;
     };
-  }, [call, phase]);
+    // NOTE: `phase` is intentionally NOT a dependency. The connecting→active
+    // transition re-ran this effect and marked the in-flight getUserMedia as
+    // cancelled, stopping a just-granted stream when the permission prompt
+    // took longer than the connecting delay. `call` identity alone is the
+    // correct trigger; the phase guard above still gates the request.
+  }, [call]);
 
   /* (Re)attach the local stream to the PiP video element whenever it mounts */
   useEffect(() => {

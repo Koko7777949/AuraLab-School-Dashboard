@@ -1149,6 +1149,9 @@ function ReportCardDialog({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo grades re-injection after the user clears all data.
+let demoSeededThisSession_grades = false;
+
 export default function GradesSection() {
   const { grades, setGrades, students } = useAppStore();
 
@@ -1170,7 +1173,8 @@ export default function GradesSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && grades.length === 0) {
+    if (!demoSeededThisSession_grades && grades.length === 0) {
+      demoSeededThisSession_grades = true;
       initialized.current = true;
       requestAnimationFrame(() => setGrades(INITIAL_GRADES));
     }
@@ -1232,9 +1236,11 @@ export default function GradesSection() {
     return result;
   }, [grades, subjectFilter, termFilter, examTypeFilter, localSearch]);
 
-  // Pagination
+  // Pagination (clamped so deleting the last row on the final page never
+  // leaves an empty out-of-range page)
   const totalPages = Math.max(1, Math.ceil(filteredGrades.length / ITEMS_PER_PAGE));
-  const paginatedGrades = filteredGrades.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const effectivePage = Math.min(currentPage, totalPages);
+  const paginatedGrades = filteredGrades.slice((effectivePage - 1) * ITEMS_PER_PAGE, effectivePage * ITEMS_PER_PAGE);
 
   // Handlers
   const handleAdd = () => {
@@ -1307,6 +1313,17 @@ export default function GradesSection() {
     const totalWeight = studentGrades.reduce((sum, g) => sum + g.weight, 0);
     const avgPct = totalWeight > 0 ? totalWeightedPct / totalWeight : 0;
 
+    // Compute the student's real rank by comparing each classmate's weighted
+    // average percentage (students with no grades rank below those who have).
+    const studentAvgById = new Map<string, number>();
+    for (const [sid, entry] of studentGradeCount) {
+      const w = entry.grades.reduce((s, g) => s + g.weight, 0);
+      const wp = entry.grades.reduce((s, g) => s + (g.score / g.maxScore) * 100 * g.weight, 0);
+      studentAvgById.set(sid, w > 0 ? wp / w : -1);
+    }
+    const ranked = [...studentAvgById.entries()].sort((a, b) => b[1] - a[1]);
+    const rank = Math.max(1, ranked.findIndex(([sid]) => sid === topStudentId) + 1);
+
     const gpa = studentGrades.reduce((sum, g) => sum + calculateGpa(g.score, g.maxScore), 0) / studentGrades.length;
 
     const reportCard: ReportCard = {
@@ -1317,7 +1334,7 @@ export default function GradesSection() {
       term: studentGrades[0]?.term ?? 'الفصل الأول',
       gpa: Math.round(gpa * 100) / 100,
       totalScore: Math.round(avgPct),
-      rank: 2,
+      rank,
       totalStudents: sortedStudents.length,
       grades: studentGrades,
       behaviorGrade: gpa >= 3.5 ? 'ممتاز' : gpa >= 3.0 ? 'جيد جداً' : gpa >= 2.5 ? 'جيد' : 'مقبول',
@@ -1608,12 +1625,12 @@ export default function GradesSection() {
           {/* Pagination */}
           <div className="flex items-center justify-between px-4 py-3 border-t border-white/[0.06]">
             <span className="text-xs text-[#8B8B9E]">
-              عرض {(currentPage - 1) * ITEMS_PER_PAGE + 1} – {Math.min(currentPage * ITEMS_PER_PAGE, filteredGrades.length)} من {filteredGrades.length}
+              عرض {(effectivePage - 1) * ITEMS_PER_PAGE + 1} – {Math.min(effectivePage * ITEMS_PER_PAGE, filteredGrades.length)} من {filteredGrades.length}
             </span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
-                disabled={currentPage === 1}
+                disabled={effectivePage === 1}
                 className="flex items-center justify-center h-8 w-8 rounded-lg text-[#8B8B9E] hover:text-[#C4C4D4] hover:bg-white/[0.05] transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -1624,7 +1641,7 @@ export default function GradesSection() {
                   onClick={() => handlePageChange(page)}
                   className={cn(
                     'flex items-center justify-center h-8 w-8 rounded-lg text-xs font-medium transition-all duration-200',
-                    page === currentPage
+                    page === effectivePage
                       ? 'bg-[#D4A574] text-slate-900'
                       : 'text-[#8B8B9E] hover:text-[#C4C4D4] hover:bg-white/[0.05]'
                   )}
@@ -1634,7 +1651,7 @@ export default function GradesSection() {
               ))}
               <button
                 onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
-                disabled={currentPage === totalPages}
+                disabled={effectivePage === totalPages}
                 className="flex items-center justify-center h-8 w-8 rounded-lg text-[#8B8B9E] hover:text-[#C4C4D4] hover:bg-white/[0.05] transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="h-4 w-4" />

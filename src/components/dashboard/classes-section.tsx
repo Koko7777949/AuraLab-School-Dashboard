@@ -568,6 +568,9 @@ function DeleteClassDialog({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo classes re-injection after the user clears all data.
+let demoSeededThisSession_classes = false;
+
 export default function ClassesSection() {
   const { classes, setClasses, locale } = useAppStore();
 
@@ -581,7 +584,8 @@ export default function ClassesSection() {
   // Initialize mock data once
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && classes.length === 0) {
+    if (!demoSeededThisSession_classes && classes.length === 0) {
+      demoSeededThisSession_classes = true;
       initialized.current = true;
       setClasses(INITIAL_CLASSES);
     }

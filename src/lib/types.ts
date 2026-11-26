@@ -78,7 +78,7 @@ export interface Session {
 
 export interface TrashItem {
   id: string;
-  itemType: 'student' | 'teacher' | 'class' | 'exam' | 'grade' | 'message' | 'behavior' | 'schedule' | 'library-book';
+  itemType: 'student' | 'teacher' | 'class' | 'exam' | 'grade' | 'message' | 'behavior' | 'schedule' | 'library-book' | 'fee' | 'announcement' | 'session' | 'report-card';
   itemId: string;
   itemName: string;
   deletedBy: string;

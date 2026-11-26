@@ -921,6 +921,9 @@ function AnnouncementCard({
 // Main Component
 // ---------------------------------------------------------------------------
 
+// Seeded-once guard: prevents demo announcements re-injection after the user clears all data.
+let demoSeededThisSession_announcements = false;
+
 export default function AnnouncementsSection() {
   // Global store for announcements
   const {
@@ -944,7 +947,8 @@ export default function AnnouncementsSection() {
   // Initialize mock data once (useRef guard pattern)
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && announcements.length === 0) {
+    if (!demoSeededThisSession_announcements && announcements.length === 0) {
+      demoSeededThisSession_announcements = true;
       initialized.current = true;
       requestAnimationFrame(() => setAnnouncements(INITIAL_ANNOUNCEMENTS));
     }
@@ -974,12 +978,15 @@ export default function AnnouncementsSection() {
     };
   }, [announcements, categoryFilter, localSearch]);
 
-  // Pagination — only for unpinned (pinned always shown)
+  // Pagination — only for unpinned (pinned always shown).
+  // effectivePage clamps the stored page index when the list shrinks
+  // (delete/pin on the last page) so the grid never renders an empty range.
   const totalUnpinned = unpinned.length;
   const totalPages = Math.max(1, Math.ceil(totalUnpinned / ITEMS_PER_PAGE));
+  const effectivePage = Math.min(currentPage, totalPages);
   const paginatedUnpinned = unpinned.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
+    (effectivePage - 1) * ITEMS_PER_PAGE,
+    effectivePage * ITEMS_PER_PAGE,
   );
 
   // Reset to page 1 when filters change
@@ -1226,11 +1233,11 @@ export default function AnnouncementsSection() {
               <div className="text-xs text-muted-foreground/60">
                 عرض{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
-                  {(currentPage - 1) * ITEMS_PER_PAGE + 1}
+                  {(effectivePage - 1) * ITEMS_PER_PAGE + 1}
                 </span>
                 {' '}-{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
-                  {Math.min(currentPage * ITEMS_PER_PAGE, totalUnpinned)}
+                  {Math.min(effectivePage * ITEMS_PER_PAGE, totalUnpinned)}
                 </span>
                 {' '}من{' '}
                 <span className="font-semibold text-slate-300 tabular-nums">
@@ -1245,7 +1252,7 @@ export default function AnnouncementsSection() {
                   variant="ghost"
                   size="icon"
                   onClick={handlePrevPage}
-                  disabled={currentPage === 1}
+                  disabled={effectivePage === 1}
                   className="h-8 w-8 text-slate-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-30 disabled:cursor-not-allowed rounded-lg"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -1254,12 +1261,12 @@ export default function AnnouncementsSection() {
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                   <Button
                     key={page}
-                    variant={currentPage === page ? 'outline' : 'ghost'}
+                    variant={effectivePage === page ? 'outline' : 'ghost'}
                     size="icon"
                     onClick={() => setCurrentPage(page)}
                     className={cn(
                       'h-8 w-8 text-sm font-medium tabular-nums rounded-lg transition-all',
-                      currentPage === page
+                      effectivePage === page
                         ? 'bg-[#D4A574]/15 text-[#D4A574] border-[#D4A574]/30 hover:bg-[#D4A574]/20'
                         : 'text-slate-400 hover:text-white hover:bg-white/[0.05]',
                     )}
@@ -1272,7 +1279,7 @@ export default function AnnouncementsSection() {
                   variant="ghost"
                   size="icon"
                   onClick={handleNextPage}
-                  disabled={currentPage === totalPages}
+                  disabled={effectivePage === totalPages}
                   className="h-8 w-8 text-slate-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-30 disabled:cursor-not-allowed rounded-lg"
                 >
                   <ChevronLeft className="h-4 w-4" />
