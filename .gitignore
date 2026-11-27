@@ -52,3 +52,6 @@ prompt
 server.log
 # Skills directory
 /skills/test-screens/
+skills/
+dev.log
+*.db-journal
