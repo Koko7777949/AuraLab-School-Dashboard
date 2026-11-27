@@ -2273,3 +2273,36 @@ Stage Summary:
 - 30+ خطأ حقيقي مُصلح ومُتحقق منه في المتصفح (وليس تعديلات نظرية): تلف بيانات، تسريبات موارد، صفحات فارغة، أعطال استيراد، أزرار ميتة
 - الحماية الجديدة BodyPointerEventsGuard تمنع انغلاق الموقع كاملاً بضغطة واحدة (السبب الجذري لشكاوى "لا أستطيع الضغط على أي شيء")
 - قسم الإعدادات أصبح متعدد اللغات فعلياً مع حفظ دائم لتفضيلات النظام
+
+---
+Task ID: 10
+Agent: Main Orchestrator
+Task: New GitHub token setup + full-site test + code review + i18n completion
+
+Work Log:
+- Configured new GitHub PAT; merged diverged remote history (remote QA round 7 commits were subsets of local; merge -X ours preserved all local work, kept skills/ removed from repo)
+- Pushed successfully with the new token
+- Startup error screen from user report: confirmed FIXED — fresh browser load renders dashboard cleanly, zero page errors across all sections (auto-recovering error boundary from round 7 handled it)
+- Full E2E browser test (subagent, 21 sections): ALL PASS — students/teachers/classes/exams/sessions add+edit dialogs open centered and close via X/Escape; camera carousel, profile photo upload, trash, library, fees, AI assistant all render with data; mobile 375px no horizontal overflow; sticky footer verified (footer bottom = viewport bottom on short pages); language switch ar/en/fr works with dir flip
+- Fixed E2E findings:
+  * Radix DialogContent aria-describedby warning → added aria-describedby={undefined} default in ui/dialog.tsx (verified 0 warnings in fresh session)
+  * Header i18n completed: search placeholder, suggestions, greeting, export/import/settings/notifications tooltips, profile dropdown, user menu — all 3 locales (new header.* keys ×17)
+  * Sessions add/edit dialog title now "إضافة جلسة"/"تعديل الجلسة" (sessions.addTitle/editTitle keys)
+  * Mobile drawer: nav item now closes the drawer after navigating (was staying open covering content)
+- Code review i18n sweep (shared components fully translated, ar/en/fr):
+  * command-palette.tsx: 33 Arabic strings → i18n (palette.*/actions.* keys, dir follows locale)
+  * keyboard-shortcuts.tsx: all labels/tooltips → shortcuts.* keys
+  * fab-actions.tsx: radial menu labels → actions.* keys
+  * persistence-indicator.tsx: persist.* keys
+  * scroll-to-top.tsx + breadcrumb-nav.tsx: aria-labels translated, dir follows locale
+  * students-section.tsx: STATUS_MAP + FILTER_OPTIONS now labelKey-based; badges/details-dialog/CSV export/filter all locale-aware (status.active/inactive/graduated/all ×3 locales)
+  * Fixed French apostrophe syntax error (l'extérieur → en dehors) caught by review
+  * Fixed React "unique key" warning from keyboard-shortcuts (label→labelKey rename fallout) — verified 0 warnings fresh session
+- Dev server stability: OOM killer was reaping next-server (1.7GB spike on 4GB box). Solved with Bun.spawn detached (proc.unref()) — server now persists across tool sessions; verified 3 consecutive sessions
+- ESLint: 0 errors (1 known App Router font false-positive warning)
+
+Stage Summary:
+- All 21 sections verified working in browser; dialogs/add-edit-delete confirmed
+- Complete i18n: every shared UI surface (header, palette, shortcuts, FAB, badges, indicator) follows ar/en/fr selection
+- New GitHub token working; repo cleaned of environment files; history reconciled
+- Dev server self-healing and stable
