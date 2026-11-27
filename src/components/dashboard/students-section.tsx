@@ -87,26 +87,26 @@ const ITEMS_PER_PAGE = 10;
 type SortField = 'name' | 'studentId' | 'className' | 'status' | 'notes';
 type SortDir = 'asc' | 'desc';
 
-const STATUS_MAP: Record<Student['status'], { label: string; className: string }> = {
+const STATUS_MAP: Record<Student['status'], { labelKey: string; className: string }> = {
   active: {
-    label: 'نشط',
+    labelKey: 'status.active',
     className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20',
   },
   inactive: {
-    label: 'غير نشط',
+    labelKey: 'status.inactive',
     className: 'bg-amber-500/15 text-amber-400 border-amber-500/20 hover:bg-amber-500/20',
   },
   graduated: {
-    label: 'متخرج',
+    labelKey: 'status.graduated',
     className: 'bg-sky-500/15 text-sky-400 border-sky-500/20 hover:bg-sky-500/20',
   },
 };
 
-const FILTER_OPTIONS: { value: string; label: string }[] = [
-  { value: 'all', label: 'الكل' },
-  { value: 'active', label: 'نشط' },
-  { value: 'inactive', label: 'غير نشط' },
-  { value: 'graduated', label: 'متخرج' },
+const FILTER_OPTIONS: { value: string; labelKey: string }[] = [
+  { value: 'all', labelKey: 'status.all' },
+  { value: 'active', labelKey: 'status.active' },
+  { value: 'inactive', labelKey: 'status.inactive' },
+  { value: 'graduated', labelKey: 'status.graduated' },
 ];
 
 // Class options are derived from the store via useClassOptions() so that
@@ -278,6 +278,7 @@ function getClassName(classId: string | null, classes: ClassRoom[]): string {
 
 /** Status badge with colored dot + text */
 function StatusBadge({ status }: { status: Student['status'] }) {
+  const locale = useAppStore((st) => st.locale);
   const config = STATUS_MAP[status];
   const dotColor = status === 'active' ? '#34d399' : status === 'inactive' ? '#fbbf24' : '#38bdf8';
   return (
@@ -290,7 +291,7 @@ function StatusBadge({ status }: { status: Student['status'] }) {
         variant="outline"
         className={cn('text-xs font-medium px-2.5 py-0.5 rounded-full', config.className)}
       >
-        {config.label}
+        {t(config.labelKey, locale)}
       </Badge>
     </span>
   );
@@ -340,7 +341,7 @@ function ViewStudentDialog({
     { label: 'الفصل', value: clsName(student.classId), icon: GraduationCap },
     {
       label: 'الحالة',
-      value: STATUS_MAP[student.status].label,
+      value: t(STATUS_MAP[student.status].labelKey, locale),
       icon: Eye,
       badge: true,
       status: student.status,
@@ -895,7 +896,7 @@ export default function StudentsSection() {
       name: s.name,
       studentId: s.studentId,
       classId: getClassName(s.classId, classes),
-      status: STATUS_MAP[s.status].label,
+      status: t(STATUS_MAP[s.status].labelKey, locale),
       notes: s.notes || '',
       createdAt: formatCsvDate(s.createdAt),
     }));
@@ -1000,7 +1001,7 @@ export default function StudentsSection() {
                   value={opt.value}
                   className="text-slate-200 focus:bg-white/[0.05] focus:text-white"
                 >
-                  {opt.value === 'all' ? t('general.all', locale) : opt.label}
+                  {t(opt.labelKey, locale)}
                 </SelectItem>
               ))}
             </SelectContent>

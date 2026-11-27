@@ -43,7 +43,7 @@ export default function BreadcrumbNav() {
   const { activeSection, setActiveSection, locale } = useAppStore();
 
   return (
-    <nav dir="rtl" className="mb-4" aria-label="مسار التنقل">
+    <nav dir={locale === 'en' ? 'ltr' : 'rtl'} className="mb-4" aria-label={t('breadcrumb.nav', locale)}>
       <Breadcrumb>
         <BreadcrumbList className="text-sm">
           <BreadcrumbItem>

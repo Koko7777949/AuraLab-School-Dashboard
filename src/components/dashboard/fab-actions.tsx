@@ -11,17 +11,18 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 
 const FAB_ACTIONS = [
-  { id: 'add-student', label: 'إضافة طالب', icon: UserPlus, section: 'students' as const },
-  { id: 'create-exam', label: 'إنشاء امتحان', icon: FileText, section: 'exams' as const },
-  { id: 'take-attendance', label: 'تسجيل حضور', icon: UserCheck, section: 'attendance' as const },
-  { id: 'send-message', label: 'إرسال رسالة', icon: MessageSquare, section: 'messages' as const },
+  { id: 'add-student', labelKey: 'actions.addStudent', icon: UserPlus, section: 'students' as const },
+  { id: 'create-exam', labelKey: 'actions.createExam', icon: FileText, section: 'exams' as const },
+  { id: 'take-attendance', labelKey: 'actions.recordAttendance', icon: UserCheck, section: 'attendance' as const },
+  { id: 'send-message', labelKey: 'nav.messages', icon: MessageSquare, section: 'messages' as const },
 ];
 
 export default function FabActions() {
   const [isOpen, setIsOpen] = useState(false);
-  const { setActiveSection } = useAppStore();
+  const { setActiveSection, locale } = useAppStore();
 
   const handleAction = (section: Parameters<typeof setActiveSection>[0]) => {
     setActiveSection(section);
@@ -64,7 +65,7 @@ export default function FabActions() {
               style={{ direction: 'rtl' }}
             >
               <Icon className="h-4 w-4 text-[#D4A574]" />
-              <span>{action.label}</span>
+              <span>{t(action.labelKey, locale)}</span>
             </motion.button>
           );
         })}
@@ -86,7 +87,7 @@ export default function FabActions() {
             ? '0 4px 20px rgba(212,165,116,0.3)'
             : '0 4px 20px rgba(212,165,116,0.4)',
         }}
-        aria-label={isOpen ? 'إغلاق القائمة' : 'إجراءات سريعة'}
+        aria-label={isOpen ? t('palette.navigation', locale) : t('palette.quickActions', locale)}
       >
         <motion.div
           animate={{ rotate: isOpen ? 45 : 0 }}

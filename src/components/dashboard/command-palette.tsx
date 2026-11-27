@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   CommandDialog,
   CommandInput,
@@ -11,6 +11,7 @@ import {
   CommandShortcut,
 } from '@/components/ui/command';
 import { useAppStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 import {
   LayoutDashboard,
   GraduationCap,
@@ -27,7 +28,6 @@ import {
   UserPlus,
   CalendarPlus,
   ClipboardList,
-  Search,
   MessageSquare,
   BookMarked,
   CreditCard,
@@ -38,37 +38,37 @@ import {
 import type { ActiveSection } from '@/lib/types';
 
 // ---------------------------------------------------------------------------
-// Navigation items
+// Navigation items (i18n keys resolved at render time)
 // ---------------------------------------------------------------------------
 
 interface NavItem {
   id: ActiveSection;
-  label: string;
+  labelKey: string;
   icon: React.ElementType;
   shortcut?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, shortcut: 'D' },
-  { id: 'students', label: 'الطلاب', icon: GraduationCap, shortcut: 'S' },
-  { id: 'teachers', label: 'المعلمون', icon: Users, shortcut: 'T' },
-  { id: 'classes', label: 'الصفوف', icon: BookOpen, shortcut: 'C' },
-  { id: 'exams', label: 'الامتحانات', icon: FileText, shortcut: 'E' },
-  { id: 'sessions', label: 'الجلسات', icon: Timer },
-  { id: 'attendance', label: 'الحضور', icon: ClipboardCheck },
-  { id: 'grades', label: 'الدرجات', icon: BarChart3 },
-  { id: 'behavior', label: 'السلوك', icon: Brain },
-  { id: 'timetable', label: 'الجدول', icon: Calendar },
-  { id: 'analytics', label: 'التحليلات', icon: BarChart3 },
-  { id: 'reports', label: 'التقارير', icon: BookMarked },
-  { id: 'announcements', label: 'الإعلانات', icon: Megaphone },
-  { id: 'messages', label: 'الرسائل', icon: MessageSquare },
-  { id: 'notifications', label: 'الإشعارات', icon: Bell, shortcut: 'N' },
-  { id: 'library', label: 'المكتبة', icon: BookOpen },
-  { id: 'fees', label: 'الرسوم', icon: CreditCard },
-  { id: 'ai-assistant', label: 'المساعد الذكي', icon: Bot, shortcut: 'A' },
-  { id: 'trash', label: 'سلة المحذوفات', icon: Trash2 },
-  { id: 'settings', label: 'الإعدادات', icon: Settings },
+  { id: 'dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard, shortcut: 'D' },
+  { id: 'students', labelKey: 'nav.students', icon: GraduationCap, shortcut: 'S' },
+  { id: 'teachers', labelKey: 'nav.teachers', icon: Users, shortcut: 'T' },
+  { id: 'classes', labelKey: 'nav.classes', icon: BookOpen, shortcut: 'C' },
+  { id: 'exams', labelKey: 'nav.exams', icon: FileText, shortcut: 'E' },
+  { id: 'sessions', labelKey: 'nav.sessions', icon: Timer },
+  { id: 'attendance', labelKey: 'nav.attendance', icon: ClipboardCheck },
+  { id: 'grades', labelKey: 'nav.grades', icon: BarChart3 },
+  { id: 'behavior', labelKey: 'nav.behavior', icon: Brain },
+  { id: 'timetable', labelKey: 'nav.timetable', icon: Calendar },
+  { id: 'analytics', labelKey: 'nav.analytics', icon: BarChart3 },
+  { id: 'reports', labelKey: 'nav.reports', icon: BookMarked },
+  { id: 'announcements', labelKey: 'nav.announcements', icon: Megaphone },
+  { id: 'messages', labelKey: 'nav.messages', icon: MessageSquare },
+  { id: 'notifications', labelKey: 'nav.notifications', icon: Bell, shortcut: 'N' },
+  { id: 'library', labelKey: 'nav.library', icon: BookOpen },
+  { id: 'fees', labelKey: 'nav.fees', icon: CreditCard },
+  { id: 'ai-assistant', labelKey: 'nav.ai', icon: Bot, shortcut: 'A' },
+  { id: 'trash', labelKey: 'nav.trash', icon: Trash2 },
+  { id: 'settings', labelKey: 'nav.settings', icon: Settings },
 ];
 
 // ---------------------------------------------------------------------------
@@ -76,17 +76,17 @@ const NAV_ITEMS: NavItem[] = [
 // ---------------------------------------------------------------------------
 
 interface QuickAction {
-  label: string;
+  labelKey: string;
   icon: React.ElementType;
   section: ActiveSection;
 }
 
 const QUICK_ACTIONS: QuickAction[] = [
-  { label: 'إضافة طالب جديد', icon: UserPlus, section: 'students' },
-  { label: 'إنشاء امتحان', icon: CalendarPlus, section: 'exams' },
-  { label: 'تسجيل حضور', icon: ClipboardList, section: 'attendance' },
-  { label: 'إرسال إشعار', icon: Bell, section: 'notifications' },
-  { label: 'عرض التقارير', icon: BarChart3, section: 'analytics' },
+  { labelKey: 'actions.addStudent', icon: UserPlus, section: 'students' },
+  { labelKey: 'actions.createExam', icon: CalendarPlus, section: 'exams' },
+  { labelKey: 'actions.recordAttendance', icon: ClipboardList, section: 'attendance' },
+  { labelKey: 'actions.sendNotification', icon: Bell, section: 'notifications' },
+  { labelKey: 'actions.viewReports', icon: BarChart3, section: 'analytics' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -95,7 +95,7 @@ const QUICK_ACTIONS: QuickAction[] = [
 
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
-  const { setActiveSection, students, teachers } = useAppStore();
+  const { setActiveSection, students, teachers, locale } = useAppStore();
 
   // ── Keyboard shortcut: Ctrl+K (or Cmd+K on Mac) ──
   useEffect(() => {
@@ -118,26 +118,37 @@ export default function CommandPalette() {
     setOpen(false);
   }, [setActiveSection]);
 
+  // Translated labels (recomputed on locale change)
+  const navItems = useMemo(
+    () => NAV_ITEMS.map((item) => ({ ...item, label: t(item.labelKey, locale) })),
+    [locale],
+  );
+  const quickActions = useMemo(
+    () => QUICK_ACTIONS.map((action) => ({ ...action, label: t(action.labelKey, locale) })),
+    [locale],
+  );
+  const dir = locale === 'en' ? 'ltr' : 'rtl';
+
   return (
     <CommandDialog
       open={open}
       onOpenChange={setOpen}
-      title="لوحة الأوامر"
-      description="ابحث عن قسم أو نفذ إجراءً سريعاً"
+      title={t('palette.title', locale)}
+      description={t('palette.description', locale)}
       className="sm:max-w-lg"
     >
-      <div dir="rtl">
-        <CommandInput placeholder="ابحث عن قسم، طالب، معلم..." />
+      <div dir={dir}>
+        <CommandInput placeholder={t('palette.placeholder', locale)} />
         <CommandList className="max-h-[350px]">
-          <CommandEmpty>لم يتم العثور على نتائج</CommandEmpty>
+          <CommandEmpty>{t('palette.empty', locale)}</CommandEmpty>
 
           {/* ── Quick Actions ── */}
-          <CommandGroup heading="إجراءات سريعة">
-            {QUICK_ACTIONS.map((action) => {
+          <CommandGroup heading={t('palette.quickActions', locale)}>
+            {quickActions.map((action) => {
               const Icon = action.icon;
               return (
                 <CommandItem
-                  key={action.label}
+                  key={action.labelKey}
                   onSelect={() => handleNavigate(action.section)}
                   className="flex items-center gap-3 cursor-pointer rounded-lg px-3 py-2
                     transition-all duration-200
@@ -151,8 +162,8 @@ export default function CommandPalette() {
           </CommandGroup>
 
           {/* ── Navigation ── */}
-          <CommandGroup heading="التنقل">
-            {NAV_ITEMS.map((item) => {
+          <CommandGroup heading={t('palette.navigation', locale)}>
+            {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <CommandItem
@@ -176,7 +187,7 @@ export default function CommandPalette() {
 
           {/* ── Search Students ── */}
           {students.length > 0 && (
-            <CommandGroup heading="الطلاب">
+            <CommandGroup heading={t('nav.students', locale)}>
               {students.slice(0, 5).map((student) => (
                 <CommandItem
                   key={student.id}
@@ -199,7 +210,7 @@ export default function CommandPalette() {
 
           {/* ── Search Teachers ── */}
           {teachers.length > 0 && (
-            <CommandGroup heading="المعلمون">
+            <CommandGroup heading={t('nav.teachers', locale)}>
               {teachers.slice(0, 5).map((teacher) => (
                 <CommandItem
                   key={teacher.id}

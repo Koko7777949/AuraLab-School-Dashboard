@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
+import { useAppStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 
 // ---------------------------------------------------------------------------
 // ScrollToTop – floating button that appears when the user scrolls down
 // ---------------------------------------------------------------------------
 
 export default function ScrollToTop() {
+  const locale = useAppStore((st) => st.locale);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export default function ScrollToTop() {
         transition-all duration-300 hover:bg-[#B8895A] hover:scale-105
         active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A574]/50
         animate-fade-in"
-      aria-label="العودة إلى الأعلى"
+      aria-label={t('scroll.top', locale)}
     >
       <ArrowUp className="h-5 w-5" />
     </button>

@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Keyboard, Command } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
+import { t } from '@/lib/i18n';
 import type { ActiveSection } from '@/lib/types';
 
 // ---------------------------------------------------------------------------
@@ -11,7 +12,7 @@ import type { ActiveSection } from '@/lib/types';
 
 interface ShortcutConfig {
   keys: string[];
-  label: string;
+  labelKey: string;
   section?: ActiveSection;
   requiresNoInput?: boolean;
 }
@@ -19,54 +20,54 @@ interface ShortcutConfig {
 const SHORTCUTS: ShortcutConfig[] = [
   {
     keys: ['Ctrl', 'K'],
-    label: 'فتح اختصارات لوحة المفاتيح',
+    labelKey: 'shortcuts.openShortcuts',
     requiresNoInput: false,
   },
   {
     keys: ['D'],
-    label: 'لوحة التحكم',
+    labelKey: 'nav.dashboard',
     section: 'dashboard',
     requiresNoInput: true,
   },
   {
     keys: ['S'],
-    label: 'الطلاب',
+    labelKey: 'nav.students',
     section: 'students',
     requiresNoInput: true,
   },
   {
     keys: ['T'],
-    label: 'المعلمون',
+    labelKey: 'nav.teachers',
     section: 'teachers',
     requiresNoInput: true,
   },
   {
     keys: ['C'],
-    label: 'الصفوف',
+    labelKey: 'nav.classes',
     section: 'classes',
     requiresNoInput: true,
   },
   {
     keys: ['E'],
-    label: 'الامتحانات',
+    labelKey: 'nav.exams',
     section: 'exams',
     requiresNoInput: true,
   },
   {
     keys: ['N'],
-    label: 'الإشعارات',
+    labelKey: 'nav.notifications',
     section: 'notifications',
     requiresNoInput: true,
   },
   {
     keys: ['A'],
-    label: 'المساعد الذكي',
+    labelKey: 'nav.ai',
     section: 'ai-assistant',
     requiresNoInput: true,
   },
   {
     keys: ['Esc'],
-    label: 'إغلاق',
+    labelKey: 'general.close',
     requiresNoInput: false,
   },
 ];
@@ -88,7 +89,7 @@ function isInputFocused(): boolean {
 
 export default function KeyboardShortcuts() {
   const [isOpen, setIsOpen] = useState(false);
-  const { setActiveSection } = useAppStore();
+  const { setActiveSection, locale } = useAppStore();
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const open = useCallback(() => setIsOpen(true), []);
@@ -177,7 +178,7 @@ export default function KeyboardShortcuts() {
       dir="rtl"
       role="dialog"
       aria-modal="true"
-      aria-label="اختصارات لوحة المفاتيح"
+      aria-label={t('shortcuts.title', locale)}
     >
       {/* Backdrop */}
       <div
@@ -211,8 +212,8 @@ export default function KeyboardShortcuts() {
               <Keyboard className="h-5 w-5 text-[#D4A574]" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">اختصارات لوحة المفاتيح</h2>
-              <p className="text-xs text-muted-foreground/60 mt-0.5">استخدم الاختصارات للتنقل السريع</p>
+              <h2 className="text-base font-bold text-white">{t('shortcuts.title', locale)}</h2>
+              <p className="text-xs text-muted-foreground/60 mt-0.5">{t('shortcuts.subtitle', locale)}</p>
             </div>
           </div>
 
@@ -221,7 +222,7 @@ export default function KeyboardShortcuts() {
             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500
               transition-all duration-200 hover:bg-white/[0.06] hover:text-white
               active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A574]/50"
-            aria-label="إغلاق"
+            aria-label={t('general.close', locale)}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -245,12 +246,12 @@ export default function KeyboardShortcuts() {
           <div className="grid grid-cols-1 gap-2">
             {SHORTCUTS.map((shortcut) => (
               <div
-                key={shortcut.label}
+                key={shortcut.labelKey}
                 className="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5
                   transition-colors duration-200 hover:bg-white/[0.03]"
               >
                 {/* Label */}
-                <span className="text-sm text-slate-300">{shortcut.label}</span>
+                <span className="text-sm text-slate-300">{t(shortcut.labelKey, locale)}</span>
 
                 {/* Key badges */}
                 <div className="flex items-center gap-1.5">
@@ -297,7 +298,7 @@ export default function KeyboardShortcuts() {
           style={{ borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}
         >
           <span className="text-[11px] text-muted-foreground/50">
-            اضغط <kbd className="inline-flex items-center justify-center h-5 px-1.5 rounded text-[10px] font-bold text-[#D4A574] bg-[#D4A574]/10 border border-[#D4A574]/20 mx-0.5">Esc</kbd> أو انقر خارج النافذة للإغلاق
+            {t('shortcuts.closeHint', locale)}
           </span>
         </div>
 
