@@ -35,11 +35,13 @@ export default function FabActions() {
       <AnimatePresence>
         {isOpen && FAB_ACTIONS.map((action, index) => {
           const Icon = action.icon;
-          // Calculate position for radial layout (spread upward in RTL)
+          // Calculate position for radial layout (spread upward in RTL).
+          // Horizontal component is scaled down and clamped so wide action
+          // labels never clip past the viewport's left edge.
           const angle = -90 + (index - (FAB_ACTIONS.length - 1) / 2) * 28;
           const rad = (angle * Math.PI) / 180;
           const distance = 70;
-          const x = Math.cos(rad) * distance;
+          const x = Math.max(Math.cos(rad) * distance * 0.45, -14);
           const y = Math.sin(rad) * distance;
 
           return (
