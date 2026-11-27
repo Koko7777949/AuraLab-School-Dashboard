@@ -762,7 +762,7 @@ function StartSessionDialog({
         <DialogHeader>
           <DialogTitle className="text-white text-xl flex items-center gap-2">
             {isEdit ? <Pencil className="h-5 w-5 text-[#D4A574]" /> : <Plus className="h-5 w-5 text-[#D4A574]" />}
-            {isEdit ? t('general.edit', locale) : t('general.add', locale)}
+            {isEdit ? t('sessions.editTitle', locale) : t('sessions.addTitle', locale)}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
             أضف جلسة تعليمية جديدة للجدول الدراسي

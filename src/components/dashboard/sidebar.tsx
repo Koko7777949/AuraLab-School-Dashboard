@@ -133,8 +133,10 @@ export default function Sidebar() {
   const handleNavClick = useCallback(
     (id: ActiveSection) => {
       setActiveSection(id);
+      // Close the mobile drawer after navigating so content is visible
+      if (isMobile) toggleSidebar();
     },
-    [setActiveSection],
+    [setActiveSection, isMobile, toggleSidebar],
   );
 
   // -----------------------------------------------------------------------

@@ -77,10 +77,10 @@ function HeaderButton({
 // ---------------------------------------------------------------------------
 // Search suggestions (visual)
 // ---------------------------------------------------------------------------
-const SEARCH_SUGGESTIONS: { text: string; section: ActiveSection; icon: React.ElementType }[] = [
-  { text: 'بحث في الطلاب...', section: 'students', icon: Users },
-  { text: 'عرض الحصص', section: 'sessions', icon: Settings },
-  { text: 'الامتحانات', section: 'exams', icon: Settings },
+const SEARCH_SUGGESTIONS: { key: string; section: ActiveSection; icon: React.ElementType }[] = [
+  { key: 'header.searchStudents', section: 'students', icon: Users },
+  { key: 'header.viewSessions', section: 'sessions', icon: Settings },
+  { key: 'header.searchExams', section: 'exams', icon: Settings },
 ];
 
 // ---------------------------------------------------------------------------
@@ -116,22 +116,20 @@ export default function Header() {
         setHijriDate('');
       }
 
-      // Time-based greeting
+      // Time-based greeting (locale-aware)
       const hour = now.getHours();
       if (hour >= 5 && hour < 12) {
-        setGreeting('صباح الخير');
-      } else if (hour >= 12 && hour < 17) {
-        setGreeting('مساء الخير');
-      } else if (hour >= 17 && hour < 21) {
-        setGreeting('مساء الخير');
+        setGreeting(t('header.greetingMorning', locale));
+      } else if (hour >= 12 && hour < 21) {
+        setGreeting(t('header.greetingEvening', locale));
       } else {
-        setGreeting('طاب مساؤك');
+        setGreeting(t('header.greetingNight', locale));
       }
     };
     updateClock();
     const interval = setInterval(updateClock, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [locale]);
 
   const timeParts = useMemo(() => {
     if (!currentTime) return { time: '', seconds: '', period: '' };
@@ -268,7 +266,7 @@ export default function Header() {
             onFocus={() => {
               if (searchQuery.trim()) setShowSuggestions(true);
             }}
-            placeholder="بحث..."
+            placeholder={t('header.search', locale)}
             className="
               h-9 w-full rounded-lg border border-[#2A2A38] bg-[#1A1A24]/80
               pr-10 pl-4 text-sm text-[#E4E4EC] placeholder-[#8B8B9E]
@@ -296,7 +294,7 @@ export default function Header() {
                       className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-[#C4C4D4] transition-colors duration-150 hover:bg-[#22222E] hover:text-[#D4A574]"
                     >
                       <Icon size={14} strokeWidth={1.5} className="text-[#8B8B9E]" />
-                      <span>{suggestion.text}</span>
+                      <span>{t(suggestion.key, locale)}</span>
                       <span className="mr-auto text-[11px] text-[#8B8B9E]/60">
                         Enter ↵
                       </span>
@@ -306,7 +304,7 @@ export default function Header() {
               ) : (
                 <div className="flex items-center gap-2 px-3 py-2 text-sm text-[#8B8B9E]">
                   <Search size={14} strokeWidth={1.5} />
-                  <span>اضغط Enter للبحث في الطلاب</span>
+                  <span>{t('header.searchHint', locale)}</span>
                 </div>
               )}
             </div>
@@ -364,7 +362,7 @@ export default function Header() {
           {/* PDF Export → analytics */}
           <HeaderButton
             icon={FileDown}
-            label="تصدير PDF"
+            label={t('header.exportPdf', locale)}
             onClick={() => setActiveSection('analytics')}
           />
 
@@ -372,7 +370,7 @@ export default function Header() {
           <div className="hidden lg:block">
             <HeaderButton
               icon={Download}
-              label="تصدير"
+              label={t('header.export', locale)}
               onClick={() => setActiveSection('analytics')}
             />
           </div>
@@ -381,7 +379,7 @@ export default function Header() {
           <div className="hidden lg:block">
             <HeaderButton
               icon={Upload}
-              label="استيراد"
+              label={t('header.import', locale)}
               onClick={() => setActiveSection('students')}
             />
           </div>
@@ -446,7 +444,7 @@ export default function Header() {
           {/* Settings → settings */}
           <HeaderButton
             icon={Settings}
-            label="الإعدادات"
+            label={t('header.settings', locale)}
             onClick={() => setActiveSection('settings')}
           />
 
@@ -458,7 +456,7 @@ export default function Header() {
             <TooltipTrigger asChild>
               <button
                 onClick={() => setActiveSection('notifications')}
-                aria-label="الإشعارات"
+                aria-label={t('header.notifications', locale)}
                 className="relative ripple-effect glow-amber-sm flex h-9 w-9 shrink-0 items-center justify-center rounded-lg
                   border border-[#2A2A38] bg-[#1A1A24]/80 text-[#C4C4D4]
                   transition-all duration-200
@@ -479,7 +477,7 @@ export default function Header() {
               sideOffset={8}
               className="rounded-lg border border-[#2A2A38] bg-[#1A1A24] px-3 py-1.5 text-xs text-[#C4C4D4] shadow-lg"
             >
-              الإشعارات
+              {t('header.notifications', locale)}
             </TooltipContent>
           </Tooltip>
 
@@ -489,7 +487,7 @@ export default function Header() {
           <DropdownMenu dir="rtl">
             <DropdownMenuTrigger asChild>
               <button
-                aria-label="قائمة المستخدم"
+                aria-label={t('header.userMenu', locale)}
                 className="flex items-center gap-2 rounded-lg
                   border border-[#2A2A38] bg-[#1A1A24]/80 py-1.5 pl-2 pr-3
                   transition-all duration-200
@@ -565,7 +563,7 @@ export default function Header() {
                 className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[#C4C4D4] transition-colors duration-150 hover:bg-[#22222E] hover:text-[#D4A574] focus:bg-[#22222E] focus:text-[#D4A574] cursor-pointer"
               >
                 <User size={16} strokeWidth={1.8} className="text-[#8B8B9E]" />
-                <span>الملف الشخصي</span>
+                <span>{t('header.profile', locale)}</span>
               </DropdownMenuItem>
 
               {/* Settings */}
@@ -574,7 +572,7 @@ export default function Header() {
                 className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[#C4C4D4] transition-colors duration-150 hover:bg-[#22222E] hover:text-[#D4A574] focus:bg-[#22222E] focus:text-[#D4A574] cursor-pointer"
               >
                 <Settings size={16} strokeWidth={1.8} className="text-[#8B8B9E]" />
-                <span>الإعدادات</span>
+                <span>{t('header.settings', locale)}</span>
               </DropdownMenuItem>
 
               <DropdownMenuSeparator className="bg-[#2A2A38]" />
@@ -586,7 +584,7 @@ export default function Header() {
                 className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm cursor-default data-[disabled]:opacity-40"
               >
                 <LogOut size={16} strokeWidth={1.8} />
-                <span>تسجيل الخروج</span>
+                <span>{t('header.logout', locale)}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
