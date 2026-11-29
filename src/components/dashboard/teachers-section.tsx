@@ -12,10 +12,15 @@ import {
   Users,
   Download,
   Upload,
+  Camera,
+  UserCircle,
+  Loader2,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { t } from '@/lib/i18n';
 import type { Teacher } from '@/lib/types';
+import { apiCreateTeacher, apiUpdateTeacher, apiDeleteTeacher } from '@/lib/data-sync';
+import { fileToCompactDataUrl } from '@/lib/image-utils';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { exportToCSV } from '@/lib/csv-export';
@@ -211,9 +216,13 @@ const INITIAL_TEACHERS: Teacher[] = [
 // ---------------------------------------------------------------------------
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return parts[0].charAt(0) + parts[1].charAt(0);
+  // Strip the Arabic definite article so 'الرشيدي' contributes 'ر' not 'ا'
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const stripped = words.map((w) =>
+    w.startsWith('ال') && w.length > 3 ? w.slice(2) : w
+  );
+  if (stripped.length >= 2) {
+    return stripped[0].charAt(0) + stripped[1].charAt(0);
   }
   return name.charAt(0);
 }
@@ -304,12 +313,20 @@ function TeacherCard({
       {/* Top row: avatar + name + actions */}
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 min-w-0">
-          {/* Avatar circle */}
-          <div className="flex items-center justify-center h-12 w-12 rounded-full bg-gradient-to-br from-[#D4A574]/25 to-[#D4A574]/5 shrink-0 border border-[#D4A574]/15">
-            <span className="text-base font-bold text-[#D4A574]">
-              {getInitials(teacher.name)}
-            </span>
-          </div>
+          {/* Avatar circle — photo when present, initials fallback */}
+          {teacher.avatar ? (
+            <img
+              src={teacher.avatar}
+              alt={teacher.name}
+              className="h-12 w-12 rounded-full object-cover shrink-0 border border-[#D4A574]/15"
+            />
+          ) : (
+            <div className="flex items-center justify-center h-12 w-12 rounded-full bg-gradient-to-br from-[#D4A574]/25 to-[#D4A574]/5 shrink-0 border border-[#D4A574]/15">
+              <span className="text-base font-bold text-[#D4A574]">
+                {getInitials(teacher.name)}
+              </span>
+            </div>
+          )}
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-slate-100 truncate">
               {teacher.name}
@@ -401,6 +418,7 @@ function TeacherFormContent({
 }) {
   const { addTeacher, updateTeacher, locale } = useAppStore();
   const isEditing = !!editingTeacher;
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form state
   const [name, setName] = useState(editingTeacher?.name ?? '');
@@ -413,47 +431,134 @@ function TeacherFormContent({
   const [status, setStatus] = useState<Teacher['status']>(
     editingTeacher?.status ?? 'active'
   );
+  const [avatar, setAvatar] = useState(editingTeacher?.avatar ?? '');
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  /** ضغط الصورة المختارة ثم عرضها كمعاينة */
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const result = await fileToCompactDataUrl(file, { max: 256, quality: 0.82 });
+    if (!result.ok || !result.dataUrl) {
+      toast.error(t('studentForm.invalidImage', locale));
+      return;
+    }
+    setAvatar(result.dataUrl);
+    if (result.compressed) {
+      toast.info(t('studentForm.imageCompressed', locale));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !subject.trim()) return;
+    if (saving) return;
 
     const now = new Date().toISOString();
+    setSaving(true);
 
-    if (isEditing && editingTeacher) {
-      updateTeacher(editingTeacher.id, {
-        name: name.trim(),
-        subject: subject.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        permissions,
-        status,
-        updatedAt: now,
-      });
-      toast.success('تم تحديث بيانات المعلم');
-    } else {
-      const newTeacher: Teacher = {
-        id: `tch-${Date.now()}`,
-        name: name.trim(),
-        subject: subject.trim(),
-        status,
-        permissions,
-        avatar: '',
-        email: email.trim(),
-        phone: phone.trim(),
-        createdAt: now,
-        updatedAt: now,
-        classNames: [],
-      };
-      addTeacher(newTeacher);
-      toast.success('تم إضافة المعلم بنجاح');
+    const payload = {
+      name: name.trim(),
+      subject: subject.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      permissions,
+      status,
+      avatar,
+    };
+
+    try {
+      if (isEditing && editingTeacher) {
+        // الحفظ في قاعدة البيانات أولاً؛ وعند الفشل نرجع للتحديث المحلي فقط
+        const res = await apiUpdateTeacher(editingTeacher.id, payload);
+        if (res.ok && res.data) {
+          updateTeacher(editingTeacher.id, res.data);
+        } else {
+          updateTeacher(editingTeacher.id, { ...payload, updatedAt: now });
+          if (res.message?.includes('مسجل')) toast.error(res.message);
+        }
+        toast.success('تم تحديث بيانات المعلم');
+      } else {
+        const res = await apiCreateTeacher(payload);
+        if (res.ok && res.data) {
+          addTeacher(res.data);
+        } else if (res.message?.includes('مسجل')) {
+          // بيانات مكررة — نبقي الحوار مفتوحاً ليصحح المستخدم الإدخال
+          toast.error(res.message);
+          setSaving(false);
+          return;
+        } else {
+          const newTeacher: Teacher = {
+            id: `tch-${Date.now()}`,
+            ...payload,
+            createdAt: now,
+            updatedAt: now,
+            classNames: [],
+          };
+          addTeacher(newTeacher);
+        }
+        toast.success('تم إضافة المعلم بنجاح');
+      }
+      onClose();
+    } finally {
+      setSaving(false);
     }
-
-    onClose();
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-2">
+      {/* Photo upload */}
+      <div className="flex items-center gap-4">
+        <div className="relative group shrink-0">
+          {avatar ? (
+            <img
+              src={avatar}
+              alt={name || 'صورة المعلم'}
+              className="h-16 w-16 rounded-full object-cover border-2 border-[#D4A574]/40"
+            />
+          ) : (
+            <div className="flex items-center justify-center h-16 w-16 rounded-full bg-gradient-to-br from-[#D4A574]/25 to-[#D4A574]/8 border-2 border-dashed border-[#D4A574]/30">
+              <UserCircle className="h-8 w-8 text-[#D4A574]/70" />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label={t('studentForm.changePhoto', locale)}
+          >
+            <Camera className="h-5 w-5 text-white" />
+          </button>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarChange}
+            className="hidden"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            className="text-xs text-[#D4A574] hover:underline text-start"
+          >
+            {t('studentForm.uploadPhoto', locale)}
+          </button>
+          {avatar && (
+            <button
+              type="button"
+              onClick={() => setAvatar('')}
+              className="text-xs text-rose-400/80 hover:text-rose-400 hover:underline text-start"
+            >
+              {t('studentForm.removePhoto', locale)}
+            </button>
+          )}
+          <span className="text-[10px] text-muted-foreground/60">{t('studentForm.photoHint', locale)}</span>
+        </div>
+      </div>
+
       {/* Name */}
       <div className="flex flex-col gap-2">
         <Label className="text-slate-300 text-sm">اسم المعلم الكامل</Label>
@@ -545,9 +650,12 @@ function TeacherFormContent({
       <DialogFooter className="flex-row gap-3 sm:justify-start pt-2">
         <Button
           type="submit"
-          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2"
+          disabled={saving}
+          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2 disabled:opacity-60"
         >
-          {isEditing ? (
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isEditing ? (
             <>
               <Pencil className="h-4 w-4" />
               {t('general.save', locale)}
@@ -626,7 +734,7 @@ function DeleteTeacherDialog({
 }) {
   const { deleteTeacher, addToTrash, locale } = useAppStore();
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (teacher) {
       addToTrash({
         id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -638,6 +746,9 @@ function DeleteTeacherDialog({
         restoredAt: null,
         createdAt: new Date().toISOString(),
       });
+      // حذف على الخادم بأفضل جهد؛ الحذف المحلي يتم دائماً لتبقى الواجهة مستجيبة
+      // حتى عندما يكون الـ API غير متاح.
+      apiDeleteTeacher(teacher.id).catch(() => undefined);
       deleteTeacher(teacher.id);
       toast.success('تم حذف المعلم');
       onOpenChange(false);

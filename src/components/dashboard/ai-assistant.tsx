@@ -89,8 +89,18 @@ function generateId(): string {
    ═══════════════════════════════════════════════════════════════ */
 
 export default function AiAssistant() {
-  const { chatMessages, addChatMessage, clearChat, isAiLoading, setIsAiLoading } =
-    useAppStore();
+  const {
+    chatMessages,
+    addChatMessage,
+    clearChat,
+    isAiLoading,
+    setIsAiLoading,
+    students,
+    teachers,
+    classes,
+    exams,
+    grades,
+  } = useAppStore();
 
   const [inputValue, setInputValue] = useState('');
   const [isFocused, setIsFocused] = useState(false);
@@ -413,10 +423,31 @@ export default function AiAssistant() {
           content: m.content,
         }));
 
+        // Live school snapshot so the assistant can answer data questions
+        const classList = classes.map((c) => c.name).filter(Boolean);
+        const scored = grades.filter((g) => typeof g.score === 'number');
+        const topByScore = [...scored]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 5)
+          .map((g) => g.studentName || g.studentId)
+          .filter(Boolean);
+        const context = {
+          studentsCount: students.length,
+          teachersCount: teachers.length,
+          classesCount: classes.length,
+          examsCount: exams.length,
+          avgScore:
+            scored.length > 0
+              ? scored.reduce((sum, g) => sum + g.score, 0) / scored.length
+              : 0,
+          classList,
+          topStudents: topByScore,
+        };
+
         const res = await fetch('/api/ai-chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: trimmed, history }),
+          body: JSON.stringify({ message: trimmed, history, context }),
         });
 
         if (!res.ok) throw new Error('فشل في الاتصال بالمساعد');
@@ -440,7 +471,7 @@ export default function AiAssistant() {
         setIsAiLoading(false);
       }
     },
-    [chatMessages, addChatMessage, isAiLoading, setIsAiLoading, attachedFile, handleAnalyzeFile],
+    [chatMessages, addChatMessage, isAiLoading, setIsAiLoading, attachedFile, handleAnalyzeFile, students, teachers, classes, exams, grades],
   );
 
   const handleSubmit = (e: React.FormEvent) => {

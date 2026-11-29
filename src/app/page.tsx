@@ -36,6 +36,7 @@ import CommandPalette from '@/components/dashboard/command-palette';
 import FabActions from '@/components/dashboard/fab-actions';
 import BreadcrumbNav from '@/components/dashboard/breadcrumb-nav';
 import BodyPointerEventsGuard from '@/components/dashboard/body-pointer-events-guard';
+import DataHydrator from '@/components/dashboard/data-hydrator';
 import type { ActiveSection } from '@/lib/types';
 
 // Register useGSAP so the hook can automatically revert/cleanup GSAP context
@@ -347,6 +348,9 @@ export default function Home() {
 
       {/* FAB Quick Actions */}
       <FabActions />
+
+      {/* Server-DB hydration: overwrites stale local data once per load */}
+      <DataHydrator />
 
       {/* Defensive guard against leaked body pointer-events locks */}
       <BodyPointerEventsGuard />

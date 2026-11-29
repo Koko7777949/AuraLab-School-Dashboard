@@ -55,3 +55,5 @@ server.log
 skills/
 dev.log
 *.db-journal
+agent-ctx/
+tool-results/

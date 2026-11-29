@@ -19,10 +19,15 @@ import {
   ArrowDown,
   MessageSquare,
   Mail,
+  Camera,
+  UserCircle,
+  Loader2,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { t } from '@/lib/i18n';
 import type { Student, ClassRoom } from '@/lib/types';
+import { apiCreateStudent, apiUpdateStudent, apiDeleteStudent } from '@/lib/data-sync';
+import { fileToCompactDataUrl } from '@/lib/image-utils';
 import { useClassOptions } from '@/components/dashboard/use-class-options';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -332,6 +337,7 @@ function ViewStudentDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const locale = useAppStore((s) => s.locale);
   const { getClassName: clsName } = useClassOptions();
   if (!student) return null;
 
@@ -430,6 +436,7 @@ function StudentFormContent({
   const { addStudent, updateStudent, locale } = useAppStore();
   const { classOptions, firstClassId } = useClassOptions();
   const isEditing = !!editingStudent;
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form state – initialised from props on mount
   const [name, setName] = useState(editingStudent?.name ?? '');
@@ -438,47 +445,134 @@ function StudentFormContent({
   const [status, setStatus] = useState<Student['status']>(editingStudent?.status ?? 'active');
   const [notes, setNotes] = useState(editingStudent?.notes ?? '');
   const [psychBackground, setPsychBackground] = useState(editingStudent?.psychBackground ?? '');
+  const [avatar, setAvatar] = useState(editingStudent?.avatar ?? '');
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  /** Compress + downscale the chosen photo, then preview it. */
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const result = await fileToCompactDataUrl(file, { max: 256, quality: 0.82 });
+    if (!result.ok || !result.dataUrl) {
+      toast.error(t('studentForm.invalidImage', locale));
+      return;
+    }
+    setAvatar(result.dataUrl);
+    if (result.compressed) {
+      toast.info(t('studentForm.imageCompressed', locale));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!name.trim() || !studentId.trim()) return;
+    if (saving) return;
 
     const now = new Date().toISOString();
+    setSaving(true);
 
-    if (isEditing && editingStudent) {
-      updateStudent(editingStudent.id, {
-        name: name.trim(),
-        studentId: studentId.trim(),
-        classId,
-        status,
-        notes: notes.trim(),
-        psychBackground: psychBackground.trim(),
-        updatedAt: now,
-      });
-      toast.success('تم تحديث بيانات الطالب');
-    } else {
-      const newStudent: Student = {
-        id: `std-${Date.now()}`,
-        name: name.trim(),
-        studentId: studentId.trim(),
-        classId,
-        status,
-        notes: notes.trim(),
-        psychBackground: psychBackground.trim(),
-        avatar: '',
-        createdAt: now,
-        updatedAt: now,
-      };
-      addStudent(newStudent);
-      toast.success('تم إضافة الطالب بنجاح');
+    const payload = {
+      name: name.trim(),
+      studentId: studentId.trim(),
+      classId,
+      status,
+      notes: notes.trim(),
+      psychBackground: psychBackground.trim(),
+      avatar,
+    };
+
+    try {
+      if (isEditing && editingStudent) {
+        // Persist to DB first; fall back to local-only on failure.
+        const res = await apiUpdateStudent(editingStudent.id, payload);
+        if (res.ok && res.data) {
+          updateStudent(editingStudent.id, res.data);
+        } else {
+          updateStudent(editingStudent.id, { ...payload, updatedAt: now });
+          if (res.message?.includes('مسجل')) toast.error(res.message);
+        }
+        toast.success('تم تحديث بيانات الطالب');
+      } else {
+        const res = await apiCreateStudent(payload);
+        if (res.ok && res.data) {
+          addStudent(res.data);
+        } else if (res.message?.includes('مسجل')) {
+          // Duplicate student id — keep the dialog open so the user fixes it
+          toast.error(res.message);
+          setSaving(false);
+          return;
+        } else {
+          const newStudent: Student = {
+            id: `std-${Date.now()}`,
+            ...payload,
+            createdAt: now,
+            updatedAt: now,
+          };
+          addStudent(newStudent);
+        }
+        toast.success('تم إضافة الطالب بنجاح');
+      }
+      onClose();
+    } finally {
+      setSaving(false);
     }
-
-    onClose();
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-2">
+      {/* Photo upload */}
+      <div className="flex items-center gap-4">
+        <div className="relative group shrink-0">
+          {avatar ? (
+            <img
+              src={avatar}
+              alt={name || 'صورة الطالب'}
+              className="h-16 w-16 rounded-full object-cover border-2 border-[#D4A574]/40"
+            />
+          ) : (
+            <div className="flex items-center justify-center h-16 w-16 rounded-full bg-gradient-to-br from-[#D4A574]/25 to-[#D4A574]/8 border-2 border-dashed border-[#D4A574]/30">
+              <UserCircle className="h-8 w-8 text-[#D4A574]/70" />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label={t('studentForm.changePhoto', locale)}
+          >
+            <Camera className="h-5 w-5 text-white" />
+          </button>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarChange}
+            className="hidden"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            className="text-xs text-[#D4A574] hover:underline text-start"
+          >
+            {t('studentForm.uploadPhoto', locale)}
+          </button>
+          {avatar && (
+            <button
+              type="button"
+              onClick={() => setAvatar('')}
+              className="text-xs text-rose-400/80 hover:text-rose-400 hover:underline text-start"
+            >
+              {t('studentForm.removePhoto', locale)}
+            </button>
+          )}
+          <span className="text-[10px] text-muted-foreground/60">{t('studentForm.photoHint', locale)}</span>
+        </div>
+      </div>
+
       {/* Name */}
       <div className="flex flex-col gap-2">
         <Label className="text-slate-300 text-sm">اسم الطالب الكامل</Label>
@@ -574,9 +668,12 @@ function StudentFormContent({
       <DialogFooter className="flex-row gap-3 sm:justify-start pt-2">
         <Button
           type="submit"
-          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2"
+          disabled={saving}
+          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2 disabled:opacity-60"
         >
-          {isEditing ? (
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isEditing ? (
             <>
               <Pencil className="h-4 w-4" />
               {t('general.save', locale)}
@@ -655,7 +752,7 @@ function DeleteStudentDialog({
 }) {
   const { deleteStudent, addToTrash, locale } = useAppStore();
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (student) {
       addToTrash({
         id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -667,6 +764,9 @@ function DeleteStudentDialog({
         restoredAt: null,
         createdAt: new Date().toISOString(),
       });
+      // Best-effort server delete; local removal always proceeds so the
+      // UI stays responsive even when the API is unreachable.
+      apiDeleteStudent(student.id).catch(() => undefined);
       deleteStudent(student.id);
       toast.success('تم حذف الطالب');
       onOpenChange(false);
@@ -715,9 +815,24 @@ function DeleteStudentDialog({
 // Main Component
 // ---------------------------------------------------------------------------
 
-/** Avatar initials circle */
-function AvatarInitials({ name }: { name: string }) {
-  const initials = name.split(' ').slice(0, 2).map(w => w.charAt(0)).join('');
+/** Avatar initials circle — shows the uploaded photo when present */
+function AvatarInitials({ name, avatar }: { name: string; avatar?: string }) {
+  if (avatar) {
+    return (
+      <img
+        src={avatar}
+        alt={name}
+        className="h-9 w-9 rounded-full object-cover shrink-0 border border-[#D4A574]/30"
+      />
+    );
+  }
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => (w.startsWith('ال') && w.length > 3 ? w.slice(2) : w))
+    .slice(0, 2)
+    .map((w) => w.charAt(0))
+    .join('');
   return (
     <div className="flex items-center justify-center h-9 w-9 rounded-full bg-gradient-to-br from-[#D4A574]/25 to-[#D4A574]/8 shrink-0 border border-[#D4A574]/15">
       <span className="text-sm font-bold text-[#D4A574]">{initials}</span>
@@ -1065,7 +1180,7 @@ export default function StudentsSection() {
                   {/* Name */}
                   <TableCell className="py-3.5 px-4">
                     <div className="flex items-center gap-3">
-                      <AvatarInitials name={student.name} />
+                      <AvatarInitials name={student.name} avatar={student.avatar} />
                       <span className="text-sm font-medium text-slate-200 truncate max-w-[160px]">
                         {student.name}
                       </span>

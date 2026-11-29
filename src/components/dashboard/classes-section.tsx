@@ -11,10 +11,12 @@ import {
   Plus,
   Search,
   Download,
+  Loader2,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { t } from '@/lib/i18n';
 import type { ClassRoom } from '@/lib/types';
+import { apiCreateClass, apiUpdateClass, apiDeleteClass } from '@/lib/data-sync';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { exportToCSV, formatCsvDate } from '@/lib/csv-export';
@@ -327,39 +329,54 @@ function ClassFormContent({
   const [grade, setGrade] = useState(editingClass?.grade ?? 'الأول');
   const [room, setRoom] = useState(editingClass?.room ?? '');
   const [notes, setNotes] = useState(editingClass?.notes ?? '');
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !room.trim()) return;
+    if (saving) return;
 
     const now = new Date().toISOString();
+    setSaving(true);
 
-    if (isEditing && editingClass) {
-      updateClass(editingClass.id, {
-        name: name.trim(),
-        grade,
-        room: room.trim(),
-        notes: notes.trim(),
-        updatedAt: now,
-      });
-      toast.success('تم تحديث بيانات الصف');
-    } else {
-      const newClass: ClassRoom = {
-        id: `cls-${Date.now()}`,
-        name: name.trim(),
-        grade,
-        room: room.trim(),
-        notes: notes.trim(),
-        createdAt: now,
-        updatedAt: now,
-        studentCount: 0,
-        teacherNames: [],
-      };
-      addClass(newClass);
-      toast.success('تم إضافة الصف بنجاح');
+    const payload = {
+      name: name.trim(),
+      grade,
+      room: room.trim(),
+      notes: notes.trim(),
+    };
+
+    try {
+      if (isEditing && editingClass) {
+        // الحفظ في قاعدة البيانات أولاً؛ وعند الفشل نرجع للتحديث المحلي فقط
+        const res = await apiUpdateClass(editingClass.id, payload);
+        if (res.ok && res.data) {
+          updateClass(editingClass.id, res.data);
+        } else {
+          updateClass(editingClass.id, { ...payload, updatedAt: now });
+        }
+        toast.success('تم تحديث بيانات الصف');
+      } else {
+        const res = await apiCreateClass(payload);
+        if (res.ok && res.data) {
+          addClass(res.data);
+        } else {
+          const newClass: ClassRoom = {
+            id: `cls-${Date.now()}`,
+            ...payload,
+            createdAt: now,
+            updatedAt: now,
+            studentCount: 0,
+            teacherNames: [],
+          };
+          addClass(newClass);
+        }
+        toast.success('تم إضافة الصف بنجاح');
+      }
+      onClose();
+    } finally {
+      setSaving(false);
     }
-
-    onClose();
   };
 
   return (
@@ -427,9 +444,12 @@ function ClassFormContent({
       <DialogFooter className="flex-row gap-3 sm:justify-start pt-2">
         <Button
           type="submit"
-          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2"
+          disabled={saving}
+          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2 disabled:opacity-60"
         >
-          {isEditing ? (
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isEditing ? (
             <>
               <Pencil className="h-4 w-4" />
               {t('general.save', locale)}
@@ -508,7 +528,7 @@ function DeleteClassDialog({
 }) {
   const { deleteClass, addToTrash, locale } = useAppStore();
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (cls) {
       addToTrash({
         id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -520,6 +540,8 @@ function DeleteClassDialog({
         restoredAt: null,
         createdAt: new Date().toISOString(),
       });
+      // حذف على الخادم بأفضل جهد؛ الحذف المحلي يتم دائماً لتبقى الواجهة مستجيبة
+      apiDeleteClass(cls.id).catch(() => undefined);
       deleteClass(cls.id);
       toast.success('تم حذف الصف');
       onOpenChange(false);

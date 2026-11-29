@@ -3,7 +3,7 @@ import ZAI from 'z-ai-web-dev-sdk';
 
 export async function POST(request: NextRequest) {
   try {
-    const { message, history } = await request.json();
+    const { message, history, context } = await request.json();
 
     if (!message || typeof message !== 'string') {
       return NextResponse.json(
@@ -14,6 +14,29 @@ export async function POST(request: NextRequest) {
 
     const zai = await ZAI.create();
 
+    // Optional live school-data context supplied by the client so the
+    // assistant can answer concrete questions ("كم عدد الطلاب؟")
+    // instead of generic replies. Kept compact to stay token-efficient.
+    let contextBlock = '';
+    if (context && typeof context === 'object') {
+      const lines: string[] = [];
+      if (typeof context.studentsCount === 'number') lines.push(`- عدد الطلاب: ${context.studentsCount}`);
+      if (typeof context.teachersCount === 'number') lines.push(`- عدد المعلمين: ${context.teachersCount}`);
+      if (typeof context.classesCount === 'number') lines.push(`- عدد الفصول: ${context.classesCount}`);
+      if (typeof context.examsCount === 'number') lines.push(`- عدد الامتحانات المسجلة: ${context.examsCount}`);
+      if (typeof context.avgScore === 'number' && context.avgScore > 0) lines.push(`- متوسط الدرجات: ${Math.round(context.avgScore)}`);
+      if (typeof context.attendanceRate === 'number' && context.attendanceRate > 0) lines.push(`- نسبة الحضور: ${context.attendanceRate}%`);
+      if (Array.isArray(context.classList) && context.classList.length > 0) {
+        lines.push(`- الفصول: ${context.classList.slice(0, 8).join('، ')}`);
+      }
+      if (Array.isArray(context.topStudents) && context.topStudents.length > 0) {
+        lines.push(`- أفضل الطلاب (حسب الدرجات): ${context.topStudents.slice(0, 5).join('، ')}`);
+      }
+      if (lines.length > 0) {
+        contextBlock = `\n\nبيانات المدرسة الحالية من قاعدة البيانات:\n${lines.join('\n')}\n\nاستخدم هذه البيانات عند الإجابة عن أسئلة الإحصائيات أو الأرقام، ولا تخترع أرقاماً غير موجودة هنا.`;
+      }
+    }
+
     const systemPrompt = `أنت المساعد الذكي لنظام AuraLab لإدارة المدارس. أنت تساعد في:
 - تحليل أداء الطلاب وتقديم توصيات
 - إدارة الفصول والجلسات
@@ -22,7 +45,7 @@ export async function POST(request: NextRequest) {
 - اقتراح تدخلات تعليمية بناءً على البيانات
 
 أجب باللغة العربية دائماً. كن مهنياً ومفيداً. قدم إجابات منظمة ومحددة.
-إذا طُلب منك تحليل، استخدم البيانات المتاحة لتقديم رؤى عملية.`;
+إذا طُلب منك تحليل، استخدم البيانات المتاحة لتقديم رؤى عملية.${contextBlock}`;
 
     const messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }> = [
       { role: 'system', content: systemPrompt },

@@ -2306,3 +2306,47 @@ Stage Summary:
 - Complete i18n: every shared UI surface (header, palette, shortcuts, FAB, badges, indicator) follows ar/en/fr selection
 - New GitHub token working; repo cleaned of environment files; history reconciled
 - Dev server self-healing and stable
+
+---
+Task ID: 11
+Agent: Main Orchestrator
+Task: Update website + features + improvements + full-site check/test + push
+
+Work Log:
+- DATA ARCHITECTURE FIX (root cause of inconsistencies):
+  * Created src/lib/data-sync.ts — client-server sync layer: mappers (Prisma API → store types incl. className/studentCount/teacherNames relations), CRUD helpers (apiCreate/apiUpdate/apiDelete × students/teachers/classes/exams/announcements), hydrateSnapshot()
+  * Created src/components/dashboard/data-hydrator.tsx — mounts once in page.tsx; after zustand persist rehydration (~120ms), fetches students/teachers/classes/exams/announcements from DB and overwrites stale local data; per-entity fail-soft (failed API leaves that entity untouched)
+  * Result: sidebar badges, section headings, dashboard stats now all show identical DB numbers (20 students / 10 teachers / 6 classes / 30 exams); class column no longer shows "—" (relation names resolved)
+- CRUD PERSISTENCE (sections now write through to SQLite):
+  * students-section: StudentFormContent handleSubmit async — API-first (apiCreateStudent/apiUpdateStudent), uses mapped server record on success, duplicate studentId (409) keeps dialog open with error toast, local fallback preserves offline use; DeleteStudentDialog → apiDeleteStudent best-effort
+  * teachers-section (Task 4-b subagent): create/update/delete wired; teacher photo upload added (64px circle + camera overlay + fileToCompactDataUrl compression); avatar rendered in cards
+  * classes-section (Task 4-b): create/update/delete wired with saving state
+  * exams-section (Task 4-b): create/update/delete wired; date → ISO for API (guarded invalid), date input init split('T')[0] for API records; studentName/className overlay on API response keeps search working
+- PHOTO UPLOAD FIX (user-reported "cannot upload photo when creating profile"):
+  * Created src/lib/image-utils.ts — shared fileToCompactDataUrl (canvas resize to 256px max, JPEG q0.82, dark background flatten, objectURL revoke cleanup)
+  * Student add/edit form now has photo upload circle (was hardcoded avatar:''); photo renders in students table (AvatarInitials shows img when present); admin profile + teacher form already/became consistent
+- AI ASSISTANT UPGRADE:
+  * /api/ai-chat now accepts live school context (counts, class list, top students, avg score) and injects into system prompt with strict no-hallucination instruction; ai-assistant.tsx builds context from store
+  * Verified: asks "كم عدد الطلاب والفصول؟" → answers "20 طالباً / 6 فصول" + real class names
+- BUG FIXES (code review round):
+  * header.tsx search suggestions: dynamic results pushed {text} but type/render used i18n key → names never rendered; unified key/text model, text || t(key) render, fallback shows static suggestions (was broken filter on undefined .text)
+  * students-section ViewStudentDialog missing locale → added store selector
+  * Arabic initials "أا" for article-prefixed names (الرشيدي→'ا') → strip 'ال' prefix (len>3) in students AvatarInitials + teachers getInitials
+  * data-sync: removed dead hydrateFromServer/HydrationReport, Announcement union casts
+  * Removed 2 unused eslint-disable directives
+- E2E VERIFICATION (agent-browser):
+  * All 18 non-dashboard sections clicked through: ZERO page errors, ZERO console warnings
+  * Students: add via UI + photo upload → POST 201 → row renders with photo; delete via UI → DELETE 200 → DB count back to 20; class column shows DB class names
+  * Classes: add via UI → POST persists (total 7) → delete via UI → back to 6
+  * Teachers grid renders 10 DB teachers with fixed initials, emails, classes
+  * Camera section: canvas classroom simulation, status pills, auto-record, grid/screen modes all render
+  * AI assistant: real-data answers confirmed
+  * Mobile 390px: sidebar drawer auto-closed, responsive cards, footer sticks to bottom of Lenis scroll container (bottom=844=viewport)
+  * dev.log clean (no errors/warnings beyond telemetry)
+- Lint: 0 errors / 1 known false-positive warning; tsc: clean (excluding template folders examples/, skills/)
+
+Stage Summary:
+- Single source of truth: SQLite DB drives all core entities; UI stays functional offline via fail-soft fallbacks
+- Photos uploadable for admin/students/teachers with automatic compression
+- AI assistant grounded in live school data
+- Full CRUD round-trips verified in browser against the real database

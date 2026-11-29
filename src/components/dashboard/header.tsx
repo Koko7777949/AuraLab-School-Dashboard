@@ -77,7 +77,7 @@ function HeaderButton({
 // ---------------------------------------------------------------------------
 // Search suggestions (visual)
 // ---------------------------------------------------------------------------
-const SEARCH_SUGGESTIONS: { key: string; section: ActiveSection; icon: React.ElementType }[] = [
+const SEARCH_SUGGESTIONS: { key: string; text?: string; section: ActiveSection; icon: React.ElementType }[] = [
   { key: 'header.searchStudents', section: 'students', icon: Users },
   { key: 'header.viewSessions', section: 'sessions', icon: Settings },
   { key: 'header.searchExams', section: 'exams', icon: Settings },
@@ -191,16 +191,16 @@ export default function Header() {
         const matchedStudents = students.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 3);
         const matchedTeachers = teachers.filter((t) => t.name.toLowerCase().includes(q)).slice(0, 3);
         for (const s of matchedStudents) {
-          dynamicSuggestions.push({ text: s.name, section: 'students' as const, icon: GraduationCap });
+          dynamicSuggestions.push({ key: '', text: s.name, section: 'students' as const, icon: GraduationCap });
         }
         for (const t of matchedTeachers) {
-          dynamicSuggestions.push({ text: t.name, section: 'teachers' as const, icon: Users });
+          dynamicSuggestions.push({ key: '', text: t.name, section: 'teachers' as const, icon: Users });
         }
         // Fallback to static suggestions if no matches
         setFilteredSuggestions(
           dynamicSuggestions.length > 0
             ? dynamicSuggestions
-            : SEARCH_SUGGESTIONS.filter((s) => s.text.includes(value.trim()))
+            : SEARCH_SUGGESTIONS
         );
         setShowSuggestions(true);
       } else {
@@ -294,7 +294,7 @@ export default function Header() {
                       className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-[#C4C4D4] transition-colors duration-150 hover:bg-[#22222E] hover:text-[#D4A574]"
                     >
                       <Icon size={14} strokeWidth={1.5} className="text-[#8B8B9E]" />
-                      <span>{t(suggestion.key, locale)}</span>
+                      <span>{suggestion.text || t(suggestion.key, locale)}</span>
                       <span className="mr-auto text-[11px] text-[#8B8B9E]/60">
                         Enter ↵
                       </span>

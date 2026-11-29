@@ -14,10 +14,12 @@ import {
   Download,
   BarChart3,
   Target,
+  Loader2,
 } from 'lucide-react';
 import { useAppStore } from '@/lib/store';
 import { t } from '@/lib/i18n';
 import type { Exam } from '@/lib/types';
+import { apiCreateExam, apiUpdateExam, apiDeleteExam } from '@/lib/data-sync';
 import { useClassOptions } from '@/components/dashboard/use-class-options';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -781,54 +783,102 @@ function ExamFormContent({
   const [classId, setClassId] = useState<string>(editingExam?.classId ?? classOptions[0]?.value ?? '');
   const [score, setScore] = useState<string>(editingExam?.score != null ? String(editingExam.score) : '');
   const [maxScore, setMaxScore] = useState<string>(String(editingExam?.maxScore ?? 100));
-  const [date, setDate] = useState(editingExam?.date ?? new Date().toISOString().split('T')[0]);
+  // الحقل يعرض تاريخ فقط (YYYY-MM-DD)؛ نطبّع قيمة التاريخ المخزنة (ISO أو تاريخ فقط)
+  // حتى يعمل حقل التاريخ بشكل صحيح مع السجلات القادمة من الـ API.
+  const [date, setDate] = useState((editingExam?.date ?? new Date().toISOString()).split('T')[0]);
   const [notes, setNotes] = useState(editingExam?.notes ?? '');
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (saving) return;
 
     const now = new Date().toISOString();
+    setSaving(true);
+
     const scoreNum = score.trim() ? Number(score) : null;
     const maxScoreNum = maxScore.trim() ? Number(maxScore) : 100;
 
-    if (isEditing && editingExam) {
-      updateExam(editingExam.id, {
-        title: title.trim(),
-        subject,
-        studentId,
-        classId,
-        score: scoreNum,
-        maxScore: maxScoreNum,
-        date,
-        notes: notes.trim(),
-        studentName: getStudentName(studentId),
-        className: getClassName(classId, classes),
-        updatedAt: now,
-      });
-      toast.success('تم تحديث بيانات الامتحان');
-    } else {
-      const newExam: Exam = {
-        id: `exam-${Date.now()}`,
-        title: title.trim(),
-        subject,
-        studentId,
-        classId,
-        teacherId: null,
-        score: scoreNum,
-        maxScore: maxScoreNum,
-        date,
-        notes: notes.trim(),
-        createdAt: now,
-        updatedAt: now,
-        studentName: getStudentName(studentId),
-        className: getClassName(classId, classes),
-      };
-      addExam(newExam);
-      toast.success('تم إضافة الامتحان بنجاح');
-    }
+    // حقل التاريخ تاريخ فقط (YYYY-MM-DD)؛ الـ API يتوقع ISO datetime
+    // كاملاً — نحوّله مع الحماية من القيم غير الصالحة.
+    const parsedDate = date ? new Date(date) : null;
+    const apiDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : now;
 
-    onClose();
+    // الحقول المحسوبة للعرض (أسماء الطالب والفصل) تُستخدم في البحث والعرض
+    const displayNames = {
+      studentName: getStudentName(studentId),
+      className: getClassName(classId, classes),
+    };
+
+    try {
+      if (isEditing && editingExam) {
+        // الحفظ في قاعدة البيانات أولاً؛ وعند الفشل نرجع للتحديث المحلي فقط
+        const res = await apiUpdateExam(editingExam.id, {
+          title: title.trim(),
+          subject,
+          studentId,
+          classId,
+          score: scoreNum,
+          maxScore: maxScoreNum,
+          date: apiDate,
+          notes: notes.trim(),
+        });
+        if (res.ok && res.data) {
+          updateExam(editingExam.id, { ...res.data, ...displayNames });
+        } else {
+          updateExam(editingExam.id, {
+            title: title.trim(),
+            subject,
+            studentId,
+            classId,
+            score: scoreNum,
+            maxScore: maxScoreNum,
+            date,
+            notes: notes.trim(),
+            ...displayNames,
+            updatedAt: now,
+          });
+        }
+        toast.success('تم تحديث بيانات الامتحان');
+      } else {
+        const res = await apiCreateExam({
+          title: title.trim(),
+          subject,
+          studentId,
+          classId,
+          teacherId: null,
+          score: scoreNum,
+          maxScore: maxScoreNum,
+          date: apiDate,
+          notes: notes.trim(),
+        });
+        if (res.ok && res.data) {
+          addExam({ ...res.data, ...displayNames });
+        } else {
+          const newExam: Exam = {
+            id: `exam-${Date.now()}`,
+            title: title.trim(),
+            subject,
+            studentId,
+            classId,
+            teacherId: null,
+            score: scoreNum,
+            maxScore: maxScoreNum,
+            date,
+            notes: notes.trim(),
+            createdAt: now,
+            updatedAt: now,
+            ...displayNames,
+          };
+          addExam(newExam);
+        }
+        toast.success('تم إضافة الامتحان بنجاح');
+      }
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -954,9 +1004,12 @@ function ExamFormContent({
       <DialogFooter className="flex-row gap-3 sm:justify-start pt-2">
         <Button
           type="submit"
-          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2"
+          disabled={saving}
+          className="bg-emerald-500/90 hover:bg-emerald-500 text-white border-transparent font-semibold rounded-lg px-6 gap-2 disabled:opacity-60"
         >
-          {isEditing ? (
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isEditing ? (
             <>
               <Pencil className="h-4 w-4" />
               {t('general.save', locale)}
@@ -1035,7 +1088,7 @@ function DeleteExamDialog({
 }) {
   const { deleteExam, addToTrash, locale } = useAppStore();
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (exam) {
       addToTrash({
         id: `trash-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -1047,6 +1100,8 @@ function DeleteExamDialog({
         restoredAt: null,
         createdAt: new Date().toISOString(),
       });
+      // حذف على الخادم بأفضل جهد؛ الحذف المحلي يتم دائماً لتبقى الواجهة مستجيبة
+      apiDeleteExam(exam.id).catch(() => undefined);
       deleteExam(exam.id);
       toast.success('تم حذف الامتحان');
       onOpenChange(false);
